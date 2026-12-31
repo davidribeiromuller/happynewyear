@@ -131,11 +131,22 @@ test('computeWrappedStats starts with the supplied timeline and gallery photos',
   assert.equal(stats.photosCount, 27);
   assert.equal(stats.mediaCount, 27);
   assert.equal(stats.projectsDocumentedCount, 0);
-  assert.equal(stats.giftsRevealedReadyCount, 0);
+  assert.equal(stats.giftsRevealedReadyCount, 4);
+});
+
+test('default gifts contain the corrected 2027 messages', () => {
+  const data = createDefaultGiftData();
+  assert.deepEqual(data.gifts.map((gift) => gift.message), [
+    'te amar, te respeitar, te conhecer mais, te entender e muito mais',
+    'Ser seu, e nós sermos de Cristo',
+    'Experimentar cada vez do amor que cresce todos os dias entre nós dois.',
+    'Rir, chorar, celebrar, enfrentar dificuldades, ficar juntos, conversar, nos entendermos, nos perfeccionar, crescer espiritualmente e pessoalmente, mas tudo juntos!!',
+  ]);
 });
 
 test('computeWrappedStats counts real saved memories, media, projects, and gifts', () => {
   const data = createDefaultGiftData();
+  data.gifts.forEach((gift) => { gift.message = ''; });
   data.timeline = [];
   data.timeline.push({
     id: 'm1',
