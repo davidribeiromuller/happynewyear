@@ -43,8 +43,8 @@ export interface ContentAttachment {
 
 export interface TimelineEntry {
   id: string;
-  date: string; // YYYY-MM-DD between 2026-07-13 and 2026-12-31
-  title: string;
+  date: string; // YYYY-MM-DD between 2026-07-13 and 2026-12-31, or '' for order-only memories
+  title: string; // Optional: titleless memories may contain only a description or media
   description: string;
   location?: string;
   category: string;

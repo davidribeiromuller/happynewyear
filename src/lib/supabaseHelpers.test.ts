@@ -10,7 +10,7 @@ import {
   safeContentTypeForExtension,
   validateUploadFile,
 } from './supabaseHelpers.ts';
-import { sanitizeSvgText } from './supabaseStorage.ts';
+import { resolveStoragePublicUrl, sanitizeSvgText } from './supabaseStorage.ts';
 
 test('isAdminClaim accepts only app_metadata.role === admin and rejects user_metadata spoofing', () => {
   assert.equal(isAdminClaim(null), false);
@@ -114,4 +114,15 @@ test('isAdminRouteLocation supports both GitHub Pages hash routing and direct /a
   assert.equal(isAdminRouteLocation('/my-repo/admin/', ''), true);
   assert.equal(isAdminRouteLocation('/my-repo/', ''), false);
   assert.equal(isAdminRouteLocation('/', '#/?admin=1'), false);
+});
+
+test('versioned gallery assets resolve as app assets instead of Storage objects', () => {
+  assert.equal(
+    resolveStoragePublicUrl('gallery', 'src/assets/images/selfie.jpeg'),
+    './src/assets/images/selfie.jpeg'
+  );
+  assert.equal(
+    resolveStoragePublicUrl('gallery', '/src/assets/images/formatura.jpeg'),
+    './src/assets/images/formatura.jpeg'
+  );
 });

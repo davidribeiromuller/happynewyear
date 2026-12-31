@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, BookOpen, Calendar, Gift, Images, Snowflake } from 'lucide-react';
+import { ArrowRight, Calendar, Images } from 'lucide-react';
 import { ASSET_BACKGROUNDS } from '../data/defaults';
 import { AppSection, GiftData } from '../types/memory';
 
@@ -9,13 +9,6 @@ interface MemoriesHubProps {
 }
 
 export function MemoriesHub({ data, onNavigate }: MemoriesHubProps) {
-  const frozenFilled = data.frozen.phases.filter(
-    (p) => p.content.trim().length > 0 || p.media.length > 0
-  ).length;
-  const thomasFilled = data.thomas.phases.filter(
-    (p) => p.content.trim().length > 0 || p.media.length > 0
-  ).length;
-
   const chapters: {
     id: AppSection;
     index: string;
@@ -39,28 +32,8 @@ export function MemoriesHub({ data, onNavigate }: MemoriesHubProps) {
       accentClass: 'hover:border-[#D49651]/70',
     },
     {
-      id: 'frozen',
-      index: '02',
-      title: 'THE FROZEN PROJECT',
-      subtitle:
-        'A história e a evolução do aplicativo Frozen, desde as primeiras ideias até a forma final.',
-      meta: `${frozenFilled} de ${data.frozen.phases.length} etapas preenchidas`,
-      icon: Snowflake,
-      accentClass: 'hover:border-[#8BA8AD]/70',
-    },
-    {
-      id: 'thomas',
-      index: '03',
-      title: "THOMAS' BIRTHDAY PROJECT",
-      subtitle:
-        'A retrospectiva do aplicativo desenvolvido para o aniversário do Thomas, com telas e registros.',
-      meta: `${thomasFilled} de ${data.thomas.phases.length} etapas preenchidas`,
-      icon: Gift,
-      accentClass: 'hover:border-[#F2CB91]/70',
-    },
-    {
       id: 'gallery',
-      index: '04',
+      index: '02',
       title: 'HIGHLIGHTS — Nossa Galeria',
       subtitle:
         'Uma composição editorial com fotografias impressas, notas manuscritas, datas e vídeos.',
@@ -99,13 +72,12 @@ export function MemoriesHub({ data, onNavigate }: MemoriesHubProps) {
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-[#FCF8EF]/85 sm:text-lg">
             Um diário digital inspirado na luz dourada do entardecer. Escolha um
-            capítulo abaixo para revisitar momentos, projetos e imagens guardadas
-            com calma.
+            capítulo abaixo para revisitar momentos e imagens guardadas com calma.
           </p>
         </div>
       </div>
 
-      {/* Four independent chapter portals */}
+      {/* Memory chapter portals */}
       <div className="relative mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-16">
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           {chapters.map((chapter) => {
@@ -148,24 +120,6 @@ export function MemoriesHub({ data, onNavigate }: MemoriesHubProps) {
           })}
         </div>
 
-        {/* Next narrative step */}
-        <div className="mt-14 flex flex-col items-start justify-between gap-5 border-t border-[#D49651]/20 pt-8 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3 text-sm text-[#FCF8EF]/80">
-            <BookOpen className="h-4 w-4 shrink-0 text-[#D49651]" />
-            <span>
-              Quando terminar de explorar as memórias, siga para a retrospectiva
-              geral do ano.
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('wrapped')}
-            className="flex min-h-[46px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D49651] px-6 py-2.5 text-sm font-medium text-[#201B0D] transition-colors hover:bg-[#F2CB91]"
-          >
-            <span>Ir para Wrapped 2026</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </div>
       </div>
     </section>
   );

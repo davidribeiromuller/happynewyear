@@ -141,24 +141,11 @@ export function FileLibraryManager({ snapshot, onRefresh, onNotify }: FileLibrar
       { key: 'opening_letter:opening', type: 'opening_letter', id: 'opening', label: 'Carta inicial' },
       { key: 'final_letter:final', type: 'final_letter', id: 'final', label: 'Carta final' },
       { key: 'memories:memories', type: 'memories', id: 'memories', label: 'Capítulo Lembranças' },
-      { key: 'wrapped:wrapped', type: 'wrapped', id: 'wrapped', label: 'Retrospectiva de 2026' },
-      ...snapshot.projects.map((project) => ({
-        key: `project:${project.slug}`,
-        type: 'project',
-        id: project.slug,
-        label: `Projeto: ${project.title || project.slug}`,
-      })),
       ...snapshot.timeline.map((row) => ({
         key: `timeline:${row.id}`,
         type: 'timeline',
         id: row.id,
-        label: `Lembrança: ${row.title || row.event_date}`,
-      })),
-      ...snapshot.stages.map((row) => ({
-        key: `project_stage:${row.id}`,
-        type: 'project_stage',
-        id: row.id,
-        label: `Etapa: ${row.title || row.label || row.id}`,
+        label: `Lembrança: ${row.title || row.event_date || 'Sem data'}`,
       })),
       ...snapshot.gallery.map((row) => ({
         key: `gallery:${row.id}`,
@@ -172,15 +159,15 @@ export function FileLibraryManager({ snapshot, onRefresh, onNotify }: FileLibrar
         id: row.id,
         label: `Presente 2027: ${row.title || row.digit}`,
       })),
-      ...['opening', 'memories', 'wrapped', 'gifts', 'final'].map((id) => ({
+      ...['opening', 'memories', 'gifts', 'final'].map((id) => ({
         key: `chapter:${id}`,
         type: 'chapter',
         id,
-        label: `Capítulo inteiro: ${{ opening: 'A carta', memories: 'Lembranças', wrapped: 'Retrospectiva de 2026', gifts: 'Presentes de 2027', final: 'Carta final' }[id] ?? id}`,
+        label: `Capítulo inteiro: ${{ opening: 'A carta', memories: 'Lembranças', gifts: 'Presentes de 2027', final: 'Carta final' }[id] ?? id}`,
       })),
     ];
     return result;
-  }, [snapshot.projects, snapshot.stages, snapshot.timeline, snapshot.gallery, snapshot.gifts]);
+  }, [snapshot.timeline, snapshot.gallery, snapshot.gifts]);
 
   const selectedTarget = targets.find((target) => target.key === targetKey) ?? targets[0];
 

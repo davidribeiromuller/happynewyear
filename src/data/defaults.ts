@@ -32,6 +32,19 @@ export const ASSET_BACKGROUNDS = {
   thomasBg: `${assetBase}src/assets/images/thomas_celebration_bg_1798688477589.jpg`,
 } as const;
 
+function galleryAsset(id: string, file: string, aspect: 'portrait' | 'landscape'): GiftData['gallery'][number] {
+  return {
+    id,
+    kind: 'image',
+    src: `${assetBase}src/assets/images/${file}`,
+    title: '',
+    caption: '',
+    handwrittenNote: '',
+    date: '',
+    aspect,
+  };
+}
+
 function createFrozenPhases(): ProjectPhase[] {
   return [
     { id: 'fr-1', key: 'apresentacao', label: '01. Apresentação', title: 'Apresentação do projeto', content: '', media: [] },
@@ -69,8 +82,8 @@ export function createDefaultGiftData(): GiftData {
       subtitle: '13 de julho de 2026 — 31 de dezembro de 2026',
       letterTitle: 'Happy New Year, My Love!',
       letterBody:
-        'Before you open this, I just want to remind you how much you mean to me and how grateful I am for you. I put this together with so much love.',
-      letterSignature: '',
+        "The war is over, isn't it?\n\nMuito obrigado por tudo esse ano, acho que não existem palavras que descrevam o quanto você adicionou depois de entrar na minha vida, desafios foram mais fáceis de se passar, sorrisos mais frequentes, talvez um soninho a mais, mas não me arrependo de nada. Espero que goste.",
+      letterSignature: 'Com amor, yours.',
     },
     timeline: [],
     frozen: {
@@ -79,7 +92,7 @@ export function createDefaultGiftData(): GiftData {
       subtitle: 'Retrospectiva do aplicativo Frozen — da primeira ideia à forma final.',
       specialMessage: '',
       phases: createFrozenPhases(),
-      published: true,
+      published: false,
     },
     thomas: {
       id: 'thomas',
@@ -87,9 +100,17 @@ export function createDefaultGiftData(): GiftData {
       subtitle: 'Retrospectiva do aplicativo criado para o aniversário do Thomas.',
       specialMessage: '',
       phases: createThomasPhases(),
-      published: true,
+      published: false,
     },
-    gallery: [],
+    gallery: [
+      galleryAsset('gallery-family', 'futura_familia.jpeg', 'portrait'),
+      galleryAsset('gallery-first-dance', 'primeira_danca.jpeg', 'portrait'),
+      galleryAsset('gallery-selfie', 'selfie.jpeg', 'landscape'),
+      galleryAsset('gallery-graduation', 'formatura.jpeg', 'portrait'),
+      galleryAsset('gallery-bouquet', 'apaixonados.jpeg', 'portrait'),
+      galleryAsset('gallery-gifts', 'presentes.jpeg', 'portrait'),
+      galleryAsset('gallery-graduation-kiss', 'beijo_formatura.jpeg', 'portrait'),
+    ],
     wrapped: {
       favoriteMomentsNote: '',
       importantDatesNote: '',
@@ -138,8 +159,9 @@ export function createDefaultGiftData(): GiftData {
     finalLetter: {
       title: 'Happy New Year, My Love!',
       date: '31 de dezembro de 2026',
-      body: '',
-      signature: '',
+      body:
+        'Foram muitos desafios, dias difíceis que muitas vezes só esperávamos acabar, mas vendo agora, tudo isso foi para nosso próprio aprendizado e construção, cada um deles mudou algo em nós, seja mentalmente ou no nosso espírito. Deus agiu de maneiras incríveis nas nossas vidas, na vida do seu tio, em situations inesperadas, até mesmo na maneira que nos conhecemos (muito obrigado 🙌🏼).',
+      signature: 'Espero que tenha gostado. Eu te amo, como ALL **fire*"*',
       photoSrc: '',
       photoCaption: '',
     },
@@ -153,7 +175,7 @@ export function createDefaultGiftData(): GiftData {
     },
     attachments: [],
     presentation: {
-      chapterOrder: ['opening', 'memories', 'wrapped', 'gifts', 'final'],
+      chapterOrder: ['opening', 'memories', 'gifts', 'final'],
       published: true,
     },
   };

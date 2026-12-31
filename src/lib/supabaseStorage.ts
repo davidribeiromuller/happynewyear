@@ -15,6 +15,15 @@ export interface UploadedStorageFile {
   kind: UploadKind;
 }
 
+const baseUrl = import.meta.env?.BASE_URL || './';
+const assetBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+
+function appAssetPath(pathOrUrl: string): string | null {
+  const normalized = pathOrUrl.trim().replace(/^\.\//, '').replace(/^\/+/, '');
+  if (!normalized.startsWith('src/assets/') || normalized.split('/').includes('..')) return null;
+  return normalized;
+}
+
 function createUuid(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -26,6 +35,8 @@ export function resolveStoragePublicUrl(bucket: StorageBucket, pathOrUrl: string
   const trimmed = (pathOrUrl ?? '').trim();
   if (!trimmed) return '';
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const localAsset = appAssetPath(trimmed);
+  if (localAsset) return `${assetBase}${localAsset}`;
 
   const client = getSupabaseClient();
   if (!client) return trimmed;
@@ -137,6 +148,8 @@ export async function removeStorageFileIfOwned(
   pathOrUrl: string,
   fallbackBucket?: StorageBucket
 ): Promise<void> {
+  // Versioned app assets are part of the repository, not Supabase Storage.
+  if (appAssetPath(pathOrUrl)) return;
   const target = extractOwnedStorageObject(pathOrUrl, fallbackBucket);
   if (!target) return;
   const client = getSupabaseClient();

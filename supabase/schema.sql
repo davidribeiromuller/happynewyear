@@ -47,9 +47,9 @@ $$;
 -- 3.1 timeline_memories
 CREATE TABLE IF NOT EXISTS public.timeline_memories (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  title TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
   description TEXT NOT NULL DEFAULT '',
-  event_date DATE NOT NULL CHECK (event_date >= DATE '2026-07-13' AND event_date <= DATE '2026-12-31'),
+  event_date DATE NULL CHECK (event_date IS NULL OR (event_date >= DATE '2026-07-13' AND event_date <= DATE '2026-12-31')),
   location TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL DEFAULT 'Momento especial',
   format TEXT NOT NULL DEFAULT 'journal' CHECK (format IN ('journal', 'photo', 'letter')),
@@ -453,7 +453,7 @@ VALUES
     '',
     '',
     0,
-    true
+    false
   ),
   (
     'thomas-birthday',
@@ -462,7 +462,7 @@ VALUES
     '',
     '',
     1,
-    true
+    false
   )
 ON CONFLICT (slug) DO NOTHING;
 
@@ -515,18 +515,34 @@ VALUES
   (3, '7', 'Quarto número', 'Mensagem', 'Uma mensagem guardada para 2027', '', 3)
 ON CONFLICT (number_position) DO NOTHING;
 
+-- Fotos reais da galeria, em uma ordem mista fixa e sem legendas ou datas.
+-- Os caminhos apontam para assets versionados; uploads novos continuam no bucket gallery.
+INSERT INTO public.gallery_items
+  (title, description, handwritten_note, media_path, media_type, aspect, event_date, display_order, is_published)
+SELECT v.title, v.description, v.handwritten_note, v.media_path, v.media_type, v.aspect, NULL, v.display_order, true
+FROM (VALUES
+  ('', '', '', 'src/assets/images/futura_familia.jpeg', 'image', 'portrait', 0),
+  ('', '', '', 'src/assets/images/primeira_danca.jpeg', 'image', 'portrait', 1),
+  ('', '', '', 'src/assets/images/selfie.jpeg', 'image', 'landscape', 2),
+  ('', '', '', 'src/assets/images/formatura.jpeg', 'image', 'portrait', 3),
+  ('', '', '', 'src/assets/images/apaixonados.jpeg', 'image', 'portrait', 4),
+  ('', '', '', 'src/assets/images/presentes.jpeg', 'image', 'portrait', 5),
+  ('', '', '', 'src/assets/images/beijo_formatura.jpeg', 'image', 'portrait', 6)
+) AS v(title, description, handwritten_note, media_path, media_type, aspect, display_order)
+WHERE NOT EXISTS (SELECT 1 FROM public.gallery_items);
+
 -- Textos editáveis (site_content)
 INSERT INTO public.site_content (content_key, title, content)
 VALUES
   ('opening_headline', 'Título da tela inicial', 'Happy New Year'),
   ('opening_subtitle', 'Subtítulo da tela inicial', '13 de julho de 2026 — 31 de dezembro de 2026'),
   ('opening_letter_title', 'Título da carta inicial', 'Happy New Year, My Love!'),
-  ('opening_letter_body', 'Texto da carta inicial', 'Before you open this, I just want to remind you how much you mean to me and how grateful I am for you. I put this together with so much love.'),
-  ('opening_letter_signature', 'Assinatura da carta inicial', ''),
+  ('opening_letter_body', 'Texto da carta inicial', E'The war is over, isn''t it?\n\nMuito obrigado por tudo esse ano, acho que não existem palavras que descrevam o quanto você adicionou depois de entrar na minha vida, desafios foram mais fáceis de se passar, sorrisos mais frequentes, talvez um soninho a mais, mas não me arrependo de nada. Espero que goste.'),
+  ('opening_letter_signature', 'Assinatura da carta inicial', 'Com amor, yours.'),
   ('final_letter_title', 'Título da carta final', 'Happy New Year, My Love!'),
   ('final_letter_date', 'Data da carta final', '31 de dezembro de 2026'),
-  ('final_letter_body', 'Texto da carta final', ''),
-  ('final_letter_signature', 'Assinatura da carta final', ''),
+  ('final_letter_body', 'Texto da carta final', 'Foram muitos desafios, dias difíceis que muitas vezes só esperávamos acabar, mas vendo agora, tudo isso foi para nosso próprio aprendizado e construção, cada um deles mudou algo em nós, seja mentalmente ou no nosso espírito. Deus agiu de maneiras incríveis nas nossas vidas, na vida do seu tio, em situations inesperadas, até mesmo na maneira que nos conhecemos (muito obrigado 🙌🏼).'),
+  ('final_letter_signature', 'Assinatura da carta final', 'Espero que tenha gostado. Eu te amo, como ALL **fire*"*'),
   ('final_letter_photo_path', 'Foto da carta final', ''),
   ('final_letter_photo_caption', 'Legenda da foto da carta final', ''),
   ('wrapped_favorite_moments', 'Momentos favoritos (Wrapped)', ''),
@@ -772,7 +788,7 @@ END $$;
 
 INSERT INTO public.site_settings (setting_key, setting_value)
 VALUES
-  ('chapter_order', '["opening","memories","wrapped","gifts","final"]'),
+  ('chapter_order', '["opening","memories","gifts","final"]'),
   ('presentation_published', 'true')
 ON CONFLICT (setting_key) DO NOTHING;
 

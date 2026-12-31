@@ -47,7 +47,7 @@ interface DraftState {
 const emptyDraft = (order: number): DraftState => ({
   title: '',
   description: '',
-  event_date: TIMELINE_START_DATE,
+  event_date: '',
   location: '',
   category: MEMORY_CATEGORIES[0],
   format: 'journal',
@@ -70,7 +70,7 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
       id: row.id,
       title: row.title,
       description: row.description,
-      event_date: row.event_date,
+      event_date: row.event_date ?? '',
       location: row.location || '',
       category: row.category || MEMORY_CATEGORIES[0],
       format: row.format || 'journal',
@@ -82,12 +82,12 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
 
   const handleSave = async () => {
     if (!editing) return;
-    if (!editing.title.trim()) {
-      onNotify('Informe um título para a lembrança.', true);
+    if (!editing.title.trim() && !editing.description.trim() && editing.media.length === 0) {
+      onNotify('Adicione uma descrição, uma fotografia ou um título para a lembrança.', true);
       return;
     }
-    if (editing.event_date < TIMELINE_START_DATE || editing.event_date > TIMELINE_END_DATE) {
-      onNotify('A data deve estar entre 13/07/2026 e 31/12/2026.', true);
+    if (editing.event_date && (editing.event_date < TIMELINE_START_DATE || editing.event_date > TIMELINE_END_DATE)) {
+      onNotify('A data, quando informada, deve estar entre 13/07/2026 e 31/12/2026.', true);
       return;
     }
 
@@ -130,9 +130,17 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
   const handleMove = async (idx: number, delta: number) => {
     const targetIdx = idx + delta;
     if (targetIdx < 0 || targetIdx >= items.length) return;
-    const reordered = [...items];
-    const [moved] = reordered.splice(idx, 1);
-    reordered.splice(targetIdx, 0, moved);
+    const current = items[idx];
+    const target = items[targetIdx];
+    if (current.event_date !== target.event_date) {
+      onNotify('Reordene dentro do mesmo dia ou do grupo sem data para preservar a cronologia.', true);
+      return;
+    }
+    const group = items.filter((row) => row.event_date === current.event_date);
+    const groupIndex = group.findIndex((row) => row.id === current.id);
+    const reordered = [...group];
+    const [moved] = reordered.splice(groupIndex, 1);
+    reordered.splice(groupIndex + delta, 0, moved);
     try {
       await updateTimelineOrder(
         reordered.map((row, orderIndex) => ({ id: row.id, display_order: orderIndex }))
@@ -200,7 +208,7 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs text-slate-300">Título *</label>
+              <label className="mb-1 block text-xs text-slate-300">Título (opcional)</label>
               <input
                 type="text"
                 value={editing.title}
@@ -210,7 +218,7 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
             </div>
 
             <div>
-              <label className="mb-1 block text-xs text-slate-300">Data *</label>
+              <label className="mb-1 block text-xs text-slate-300">Data (opcional)</label>
               <input
                 type="date"
                 min={TIMELINE_START_DATE}
@@ -414,8 +422,8 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs text-amber-300">{row.event_date}</span>
-                  <span className="text-sm font-medium text-white">{row.title}</span>
+                  <span className="font-mono text-xs text-amber-300">{row.event_date || 'Sem data'}</span>
+                  <span className="text-sm font-medium text-white">{row.title || 'Lembrança sem título'}</span>
                   {!row.is_published && (
                     <span className="rounded bg-slate-700 px-2 py-0.5 text-[10px] text-slate-200">
                       Rascunho

@@ -15,10 +15,8 @@ import type {
   GiftData,
   GalleryItem,
   MediaItem,
-  ProjectRetrospective,
-  TimelineEntry,
 } from '../../types/memory';
-import { computeWrappedStats } from '../../utils/logic';
+import { sortTimelineEntries } from '../../utils/logic';
 import { AmbientMusic, extractYouTubeId, type AmbientMusicHandle } from './AmbientMusic';
 
 type Theme = 'paper' | 'memories' | 'gold' | 'final';
@@ -34,7 +32,6 @@ interface SlideDef {
 const CHAPTER_DEFINITIONS = [
   { id: 'opening', label: 'A carta' },
   { id: 'memories', label: 'Lembranças' },
-  { id: 'wrapped', label: 'Retrospectiva de 2026' },
   { id: 'gifts', label: 'Presentes de 2027' },
   { id: 'final', label: 'A carta final' },
 ] as const;
@@ -45,10 +42,7 @@ const CONTENT_SLIDES: Array<Omit<SlideDef, 'chapterIndex' | 'chapterLabel'>> = [
   { id: 'opening-letter', chapterId: 'opening', theme: 'paper' },
   { id: 'memories-intro', chapterId: 'memories', theme: 'memories' },
   { id: 'timeline', chapterId: 'memories', theme: 'memories' },
-  { id: 'frozen', chapterId: 'memories', theme: 'memories' },
-  { id: 'thomas', chapterId: 'memories', theme: 'memories' },
   { id: 'gallery', chapterId: 'memories', theme: 'memories' },
-  { id: 'wrapped', chapterId: 'wrapped', theme: 'gold' },
   { id: 'gifts', chapterId: 'gifts', theme: 'gold' },
   { id: 'final-letter', chapterId: 'final', theme: 'final' },
 ];
@@ -72,16 +66,11 @@ function orderedChapterDefinitions(order: string[]): ChapterDefinition[] {
   );
 }
 
-function buildSlides(order: string[], data: GiftData): SlideDef[] {
+function buildSlides(order: string[]): SlideDef[] {
   const sortedChapters = orderedChapterDefinitions(order);
-  const availableSlides = CONTENT_SLIDES.filter((slide) => {
-    if (slide.id === 'frozen') return data.frozen.published !== false;
-    if (slide.id === 'thomas') return data.thomas.published !== false;
-    return true;
-  });
   const slides: SlideDef[] = [ENVELOPE_SLIDE];
   sortedChapters.forEach((chapter, chapterIndex) => {
-    availableSlides.filter((slide) => slide.chapterId === chapter.id).forEach((slide) => {
+    CONTENT_SLIDES.filter((slide) => slide.chapterId === chapter.id).forEach((slide) => {
       slides.push({
         ...slide,
         chapterIndex,
@@ -183,7 +172,7 @@ function MediaGrid({ items, className = '' }: { items: MediaItem[]; className?: 
             return (
               <figure key={item.id} className="overflow-hidden rounded-sm border border-[#D49651]/25 bg-black/15">
                 <button type="button" onClick={() => setLightboxIndex(imageIndex)} className="block w-full cursor-zoom-in" aria-label={`Ampliar ${item.caption || item.name || 'fotografia'}`}>
-                  <img src={item.src} alt={item.caption || item.name || 'Fotografia da memória'} referrerPolicy="no-referrer" className="max-h-96 w-full object-cover transition-transform duration-500 hover:scale-[1.02]" />
+                  <img src={item.src} alt={item.caption || item.name || 'Fotografia da memória'} referrerPolicy="no-referrer" className="h-auto w-full object-contain transition-transform duration-500 hover:scale-[1.02]" />
                 </button>
                 {(item.caption || item.name) && <figcaption className="px-3 py-2 font-serif text-sm italic text-[#F2CB91]/85">{item.caption || item.name}</figcaption>}
               </figure>
@@ -296,7 +285,7 @@ function MemoriesCover({ data }: { data: GiftData }) {
 }
 
 function TimelineChapter({ data }: { data: GiftData }) {
-  const entries = [...data.timeline].sort((a, b) => a.date.localeCompare(b.date) || (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+  const entries = sortTimelineEntries(data.timeline);
   return (
     <main className="presentation-memories relative min-h-[100dvh] overflow-hidden px-4 pb-32 pt-20 text-[#FCF8EF] sm:px-6">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(210,145,81,0.16),transparent_55%),linear-gradient(180deg,#201B0D,#393313_55%,#201B0D)]" />
@@ -307,11 +296,15 @@ function TimelineChapter({ data }: { data: GiftData }) {
         ) : (
           <div className="relative mx-auto mt-14 max-w-3xl">
             <span aria-hidden="true" className="absolute bottom-0 left-[19px] top-0 w-px bg-[#D49651]/35 sm:left-[23px]" />
-            {entries.map((entry) => (
+            {entries.map((entry, index) => (
               <article key={entry.id} className="relative mb-12 pl-14 sm:pl-20">
-                <time dateTime={entry.date} className="absolute left-0 top-1 flex h-10 w-10 items-center justify-center rounded-full border border-[#D49651]/60 bg-[#201B0D] font-mono text-[10px] text-[#F2CB91] sm:h-12 sm:w-12">{entry.date.slice(8, 10)}</time>
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#D49651]">{formatDate(entry.date)} · {entry.category}</p>
-                <h2 className="mt-2 font-serif text-3xl font-medium text-[#FCF8EF] sm:text-4xl">{entry.title}</h2>
+                {entry.date ? (
+                  <time dateTime={entry.date} className="absolute left-0 top-1 flex h-10 w-10 items-center justify-center rounded-full border border-[#D49651]/60 bg-[#201B0D] font-mono text-[10px] text-[#F2CB91] sm:h-12 sm:w-12">{entry.date.slice(8, 10)}</time>
+                ) : (
+                  <span aria-hidden="true" className="absolute left-0 top-1 flex h-10 w-10 items-center justify-center rounded-full border border-[#D49651]/60 bg-[#201B0D] font-mono text-[10px] text-[#F2CB91] sm:h-12 sm:w-12">{String(index + 1).padStart(2, '0')}</span>
+                )}
+                {(entry.date || entry.category) && <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#D49651]">{entry.date ? formatDate(entry.date) : ''}{entry.date && entry.category ? ' · ' : ''}{entry.category}</p>}
+                {entry.title && <h2 className="mt-2 font-serif text-3xl font-medium text-[#FCF8EF] sm:text-4xl">{entry.title}</h2>}
                 {entry.location && <p className="mt-1 text-xs italic text-[#F2CB91]/65">{entry.location}</p>}
                 {entry.description && <p className="mt-4 whitespace-pre-wrap font-serif text-lg leading-relaxed text-[#FCF8EF]/85">{entry.description}</p>}
                 <MediaGrid items={combineMedia(entry.media, attachmentsFor(data, 'timeline', entry.id))} className="mt-6 grid-cols-1" />
@@ -320,38 +313,6 @@ function TimelineChapter({ data }: { data: GiftData }) {
             ))}
           </div>
         )}
-      </div>
-    </main>
-  );
-}
-
-function ProjectChapter({ data, project, projectKey }: { data: GiftData; project: ProjectRetrospective; projectKey: 'frozen' | 'thomas' }) {
-  const [activeIndex, setActiveIndex] = useState(0);
-  const phases = project.phases;
-  const activePhase = phases[Math.min(activeIndex, Math.max(0, phases.length - 1))];
-  return (
-    <main className={`presentation-project relative min-h-[100dvh] overflow-hidden px-4 pb-32 pt-20 sm:px-6 ${projectKey === 'frozen' ? 'text-[#DCE7E8]' : 'text-[#FCF8EF]'}`}>
-      <img src={projectKey === 'frozen' ? ASSET_BACKGROUNDS.frozenBg : ASSET_BACKGROUNDS.thomasBg} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-25" />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#201B0D]/85 via-[#201B0D]/75 to-[#201B0D]/95" />
-      <div className="relative z-10 mx-auto max-w-4xl">
-        <ChapterHeader eyebrow={chapterEyebrow(data, 'memories', 'Retrospectiva')} title={project.title} description={project.subtitle} />
-        {project.specialMessage && <p className="mx-auto mt-8 max-w-3xl whitespace-pre-wrap text-center font-serif text-xl italic leading-relaxed text-[#F2CB91]/90">{project.specialMessage}</p>}
-        {activePhase ? (
-          <section className="mt-12 border-t border-white/15 pt-8">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div><p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D49651]">{activePhase.label}</p><h2 className="mt-2 font-serif text-3xl font-medium sm:text-4xl">{activePhase.title}</h2></div>
-              <span className="font-mono text-xs text-[#F2CB91]/65">{activeIndex + 1} / {phases.length}</span>
-            </div>
-            {activePhase.content && <p className="mt-6 max-w-3xl whitespace-pre-wrap font-serif text-lg leading-relaxed opacity-90">{activePhase.content}</p>}
-            <MediaGrid items={combineMedia(activePhase.media, attachmentsFor(data, 'project_stage', activePhase.id))} className="mt-7 grid-cols-1 sm:grid-cols-2" />
-            {!activePhase.content && activePhase.media.length === 0 && attachmentsFor(data, 'project_stage', activePhase.id).length === 0 && <p className="mt-6 font-serif text-lg italic opacity-60">Nenhum registro adicionado ainda para esta etapa.</p>}
-            <div className="mt-8 flex items-center justify-between border-t border-white/10 pt-5">
-              <button type="button" disabled={activeIndex === 0} onClick={() => setActiveIndex((index) => Math.max(0, index - 1))} className="flex min-h-[42px] items-center gap-2 rounded-full px-3 text-xs opacity-80 hover:bg-white/10 disabled:opacity-25"><ArrowLeft className="h-4 w-4" />Etapa anterior</button>
-              <button type="button" disabled={activeIndex >= phases.length - 1} onClick={() => setActiveIndex((index) => Math.min(phases.length - 1, index + 1))} className="flex min-h-[42px] items-center gap-2 rounded-full px-3 text-xs opacity-80 hover:bg-white/10 disabled:opacity-25">Próxima etapa<ArrowRight className="h-4 w-4" /></button>
-            </div>
-          </section>
-        ) : <p className="mt-12 text-center font-serif text-xl italic opacity-65">Nenhuma etapa publicada ainda.</p>}
-        <AttachmentList data={data} targetType="project" targetId={projectKey === 'thomas' ? 'thomas-birthday' : 'frozen'} title="Registros do projeto" />
       </div>
     </main>
   );
@@ -370,61 +331,17 @@ function GalleryChapter({ data }: { data: GiftData }) {
         {data.gallery.length === 0 ? (
           <p className="mx-auto mt-16 max-w-md text-center font-serif text-xl italic text-[#FCF8EF]/65">A galeria está esperando pelo seu primeiro registro.</p>
         ) : (
-          <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className="mt-12 columns-1 gap-6 md:columns-2">
             {data.gallery.map((item) => {
               const items = combineMedia([galleryMedia(item)], attachmentsFor(data, 'gallery', item.id));
               return (
-                <article key={item.id} className="min-w-0 rounded-sm border border-[#D49651]/20 bg-black/10 p-3">
+                <article key={item.id} className="mb-6 min-w-0 break-inside-avoid rounded-sm border border-[#D49651]/20 bg-black/10 p-3">
                   <MediaGrid items={items} className="grid-cols-1" />
                 </article>
               );
             })}
           </div>
         )}
-      </div>
-    </main>
-  );
-}
-
-function WrappedChapter({ data }: { data: GiftData }) {
-  const stats = computeWrappedStats(data);
-  const notes = [
-    ['Momentos favoritos', data.wrapped.favoriteMomentsNote],
-    ['Datas importantes', data.wrapped.importantDatesNote],
-    ['Músicas especiais', data.wrapped.specialSongsNote],
-    ['Experiências marcantes', data.wrapped.definingExperiencesNote],
-  ] as const;
-  const filled = notes.filter(([, note]) => note.trim());
-  const statItems = [
-    { label: 'Lembranças', value: stats.memoriesCount },
-    { label: 'Mídias guardadas', value: stats.mediaCount },
-    { label: 'Fotos', value: stats.photosCount },
-    { label: 'Vídeos', value: stats.videosCount },
-    { label: 'Meses com registros', value: stats.monthsCoveredCount },
-    { label: 'Projetos documentados', value: `${stats.projectsDocumentedCount} / 2` },
-  ];
-  return (
-    <main className="presentation-gold relative min-h-[100dvh] overflow-hidden px-4 pb-32 pt-20 text-[#FCF8EF] sm:px-6">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(210,145,81,0.25),transparent_55%),linear-gradient(180deg,#393313,#201B0D)]" />
-      <div className="relative z-10 mx-auto max-w-3xl">
-        <ChapterHeader eyebrow={chapterEyebrow(data, 'wrapped', 'Retrospectiva de 2026')} title="Retrospectiva de 2026" description="Os momentos e registros que marcaram este ano, reunidos em uma história." />
-        <div className="mt-10 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {statItems.map((item) => (
-            <div key={item.label} className="rounded-xl border border-[#D49651]/30 bg-[#393313]/45 p-4">
-              <p className="font-serif text-3xl font-semibold tabular-nums text-[#F2CB91]">{item.value}</p>
-              <p className="mt-1 text-xs text-[#FCF8EF]/75">{item.label}</p>
-            </div>
-          ))}
-        </div>
-        <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-[#F2CB91]/70">
-          Frozen {stats.frozenPhasesFilled}/{data.frozen.phases.length} etapas · Thomas {stats.thomasPhasesFilled}/{data.thomas.phases.length} etapas
-        </p>
-        {filled.length > 0 && <div className="mt-12 space-y-8">{filled.map(([label, note]) => <section key={label} className="border-l border-[#D49651]/50 pl-5"><h2 className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#F2CB91]">{label}</h2><p className="mt-3 whitespace-pre-wrap font-serif text-xl italic leading-relaxed text-[#FCF8EF]/90">{note}</p></section>)}</div>}
-        <section className="mt-12 rounded-2xl border border-[#D49651]/35 bg-[#201B0D]/55 p-6 text-center">
-          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#D49651]">Uma palavra para 2026</p>
-          <p className="mt-3 font-serif text-3xl italic text-[#F2CB91]">{data.wrapped.yearClosingWord.trim() || '2026 em uma palavra'}</p>
-        </section>
-        <AttachmentList data={data} targetType="wrapped" targetId="wrapped" additionalTargets={[{ targetType: 'chapter', targetId: 'wrapped' }]} />
       </div>
     </main>
   );
@@ -468,7 +385,6 @@ function FinalLetterChapter({ data }: { data: GiftData }) {
           {finalLetter.photoSrc && <figure className="mb-8"><img src={finalLetter.photoSrc} alt={finalLetter.photoCaption || 'Fotografia especial'} className="max-h-96 w-full rounded-sm object-cover" />{finalLetter.photoCaption && <figcaption className="mt-2 text-center font-serif text-sm italic text-[#5C4B3B]">{finalLetter.photoCaption}</figcaption>}</figure>}
           <p className="whitespace-pre-wrap font-serif text-xl leading-relaxed text-[#3B2E22] sm:text-2xl">{finalLetter.body}</p>
           {finalLetter.signature && <p className="mt-8 text-right font-serif text-2xl italic text-[#6B2737]">{finalLetter.signature}</p>}
-          <div className="mt-8 flex items-center gap-2 border-t border-[#9C7A3C]/25 pt-5 font-mono text-[10px] uppercase tracking-[0.16em] text-[#7D6336]"><Music2 className="h-4 w-4" />A trilha da carta final está nos controles de música</div>
           <AttachmentList data={data} targetType="final_letter" targetId="final" additionalTargets={[{ targetType: 'chapter', targetId: 'final' }]} title="Registros da carta final" />
         </article>
       </div>
@@ -512,10 +428,7 @@ interface PresentationExperienceProps {
 
 export function PresentationExperience({ data, mainYouTubeId, finalYouTubeId, reducedMotion, onToggleReducedMotion }: PresentationExperienceProps) {
   const chapterOrder = data.presentation?.chapterOrder ?? DEFAULT_CHAPTER_ORDER;
-  const slides = useMemo(
-    () => buildSlides(chapterOrder, data),
-    [chapterOrder, data.frozen.published, data.thomas.published]
-  );
+  const slides = useMemo(() => buildSlides(chapterOrder), [chapterOrder]);
   const orderedChapters = useMemo(() => orderedChapterDefinitions(chapterOrder), [chapterOrder]);
   const firstContentSlideIndex = slides.findIndex((item) => item.id !== 'envelope');
   const [index, setIndex] = useState(0);
@@ -617,10 +530,7 @@ export function PresentationExperience({ data, mainYouTubeId, finalYouTubeId, re
       case 'opening-letter': return <OpeningLetterChapter data={data} />;
       case 'memories-intro': return <MemoriesCover data={data} />;
       case 'timeline': return <TimelineChapter data={data} />;
-      case 'frozen': return <ProjectChapter data={data} project={data.frozen} projectKey="frozen" />;
-      case 'thomas': return <ProjectChapter data={data} project={data.thomas} projectKey="thomas" />;
       case 'gallery': return <GalleryChapter data={data} />;
-      case 'wrapped': return <WrappedChapter data={data} />;
       case 'gifts': return <GiftsChapter data={data} />;
       case 'final-letter': return <FinalLetterChapter data={data} />;
       default: return null;
