@@ -59,6 +59,52 @@ test('default letters preserve the supplied text and the presentation has no Wra
   assert.ok(data.gallery.every((item) => !item.title && !item.caption && !item.handwrittenNote && !item.date));
 });
 
+test('default timeline preserves the twenty supplied filenames, captions, and dates', () => {
+  const data = createDefaultGiftData();
+  const files = [
+    'primeiro cafuné.jpeg',
+    'Agora first date.jpeg',
+    'AMOOOO.jpeg',
+    'Connected minds.jpeg',
+    'David Colado.jpeg',
+    'Dez12.jpeg',
+    'Futura Adotada.jpeg',
+    'Gabriela Colada.jpeg',
+    'julho13.jpeg',
+    'Kinda first date.jpeg',
+    'LINDONA.jpeg',
+    'Mandrakes.jpeg',
+    'Não gritaremos.jpeg',
+    'Nem a MO.jpeg',
+    'Ogro, não. CICLOPE.jpeg',
+    'out13.jpeg',
+    'papai NOEL.jpeg',
+    'Para todos os garotos que amei, é rui...jpeg',
+    'Presentesss.jpeg',
+    'Primeiro buquê.jpeg',
+  ];
+  const expectedDates: Record<string, string> = {
+    'Dez12.jpeg': '2026-12-12',
+    'julho13.jpeg': '2026-07-13',
+    'out13.jpeg': '2026-10-13',
+  };
+
+  assert.equal(data.timeline.length, files.length);
+  assert.deepEqual(
+    data.timeline.map((entry) => entry.media[0]?.path),
+    files.map((_, index) => `src/assets/images/timeline-${String(index + 1).padStart(2, '0')}.jpeg`)
+  );
+  assert.deepEqual(
+    data.timeline.map((entry) => entry.caption),
+    files.map((file) => file.slice(0, file.length - '.jpeg'.length))
+  );
+  assert.deepEqual(
+    data.timeline.map((entry) => entry.date),
+    files.map((file) => expectedDates[file] ?? '')
+  );
+  assert.ok(data.timeline.every((entry) => !entry.title && entry.format === 'photo' && entry.media.length === 1));
+});
+
 test('moveTimelineEntry reorders entries sharing the same date without mutating dates', () => {
   const entries = [
     { id: 'e1', date: '2026-08-15', title: 'Primeiro', description: '', category: 'Conversa', format: 'journal' as const, media: [], orderIndex: 0 },
@@ -78,18 +124,19 @@ test('moveTimelineEntry reorders entries sharing the same date without mutating 
   );
 });
 
-test('computeWrappedStats starts with only the seven supplied gallery photos', () => {
+test('computeWrappedStats starts with the supplied timeline and gallery photos', () => {
   const data = createDefaultGiftData();
   const stats = computeWrappedStats(data);
-  assert.equal(stats.memoriesCount, 0);
-  assert.equal(stats.photosCount, 7);
-  assert.equal(stats.mediaCount, 7);
+  assert.equal(stats.memoriesCount, 20);
+  assert.equal(stats.photosCount, 27);
+  assert.equal(stats.mediaCount, 27);
   assert.equal(stats.projectsDocumentedCount, 0);
   assert.equal(stats.giftsRevealedReadyCount, 0);
 });
 
 test('computeWrappedStats counts real saved memories, media, projects, and gifts', () => {
   const data = createDefaultGiftData();
+  data.timeline = [];
   data.timeline.push({
     id: 'm1',
     date: '2026-07-20',

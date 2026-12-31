@@ -45,6 +45,36 @@ function galleryAsset(id: string, file: string, aspect: 'portrait' | 'landscape'
   };
 }
 
+function timelinePhoto(
+  id: string,
+  originalName: string,
+  assetName: string,
+  date: string,
+  orderIndex: number
+): GiftData['timeline'][number] {
+  const path = `src/assets/images/${assetName}`;
+  // Remove only the final extension; all other original filename punctuation is kept.
+  const caption = originalName.replace(/\.[^.]+$/, '');
+  return {
+    id,
+    date,
+    title: '',
+    description: '',
+    category: 'Momento especial',
+    format: 'photo',
+    caption,
+    media: [
+      {
+        id: `${id}-photo`,
+        kind: 'image',
+        src: `${assetBase}${path}`,
+        path,
+      },
+    ],
+    orderIndex,
+  };
+}
+
 function createFrozenPhases(): ProjectPhase[] {
   return [
     { id: 'fr-1', key: 'apresentacao', label: '01. Apresentação', title: 'Apresentação do projeto', content: '', media: [] },
@@ -85,7 +115,28 @@ export function createDefaultGiftData(): GiftData {
         "The war is over, isn't it?\n\nMuito obrigado por tudo esse ano, acho que não existem palavras que descrevam o quanto você adicionou depois de entrar na minha vida, desafios foram mais fáceis de se passar, sorrisos mais frequentes, talvez um soninho a mais, mas não me arrependo de nada. Espero que goste.",
       letterSignature: 'Com amor, yours.',
     },
-    timeline: [],
+    timeline: [
+      timelinePhoto('timeline-01', 'primeiro cafuné.jpeg', 'timeline-01.jpeg', '', 0),
+      timelinePhoto('timeline-02', 'Agora first date.jpeg', 'timeline-02.jpeg', '', 1),
+      timelinePhoto('timeline-03', 'AMOOOO.jpeg', 'timeline-03.jpeg', '', 2),
+      timelinePhoto('timeline-04', 'Connected minds.jpeg', 'timeline-04.jpeg', '', 3),
+      timelinePhoto('timeline-05', 'David Colado.jpeg', 'timeline-05.jpeg', '', 4),
+      timelinePhoto('timeline-06', 'Dez12.jpeg', 'timeline-06.jpeg', '2026-12-12', 5),
+      timelinePhoto('timeline-07', 'Futura Adotada.jpeg', 'timeline-07.jpeg', '', 6),
+      timelinePhoto('timeline-08', 'Gabriela Colada.jpeg', 'timeline-08.jpeg', '', 7),
+      timelinePhoto('timeline-09', 'julho13.jpeg', 'timeline-09.jpeg', '2026-07-13', 8),
+      timelinePhoto('timeline-10', 'Kinda first date.jpeg', 'timeline-10.jpeg', '', 9),
+      timelinePhoto('timeline-11', 'LINDONA.jpeg', 'timeline-11.jpeg', '', 10),
+      timelinePhoto('timeline-12', 'Mandrakes.jpeg', 'timeline-12.jpeg', '', 11),
+      timelinePhoto('timeline-13', 'Não gritaremos.jpeg', 'timeline-13.jpeg', '', 12),
+      timelinePhoto('timeline-14', 'Nem a MO.jpeg', 'timeline-14.jpeg', '', 13),
+      timelinePhoto('timeline-15', 'Ogro, não. CICLOPE.jpeg', 'timeline-15.jpeg', '', 14),
+      timelinePhoto('timeline-16', 'out13.jpeg', 'timeline-16.jpeg', '2026-10-13', 15),
+      timelinePhoto('timeline-17', 'papai NOEL.jpeg', 'timeline-17.jpeg', '', 16),
+      timelinePhoto('timeline-18', 'Para todos os garotos que amei, é rui...jpeg', 'timeline-18.jpeg', '', 17),
+      timelinePhoto('timeline-19', 'Presentesss.jpeg', 'timeline-19.jpeg', '', 18),
+      timelinePhoto('timeline-20', 'Primeiro buquê.jpeg', 'timeline-20.jpeg', '', 19),
+    ],
     frozen: {
       id: 'frozen',
       title: 'THE FROZEN PROJECT',
