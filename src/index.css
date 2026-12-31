@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-forest: #201B0D;
+  --color-moss: #393313;
+  --color-olive: #57460D;
+  --color-golden-green: #825D0D;
+  --color-gold-natural: #B2790B;
+  --color-warm-light: #D49651;
+  --color-honey: #F2CB91;
+  --color-ivory: #FCF8EF;
+
+  --color-parchment: #F6EFE2;
+  --color-parchment-deep: #EBE0CA;
+  --color-ink: #2B2118;
+  --color-ink-muted: #5C4B3B;
+  --color-antique-gold: #9C7A3C;
+  --color-seal: #6B2737;
+
+  --color-frost-bg: #1B2426;
+  --color-frost-surface: #253336;
+  --color-frost-muted: #8BA8AD;
+  --color-frost-ivory: #DCE7E8;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, .font-editorial {
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #D49651;
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle paper grain overlay for vintage stationery */
+.vintage-grain {
+  background-image:
+    radial-gradient(rgba(43, 33, 24, 0.04) 1px, transparent 0),
+    radial-gradient(rgba(156, 122, 60, 0.05) 1px, transparent 0);
+  background-size: 26px 26px;
+  background-position: 0 0, 13px 13px;
+}
+
+/* Delicate handwritten ruled lines for letters */
+.letter-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent,
+    transparent 35px,
+    rgba(156, 122, 60, 0.14) 36px
+  );
+  background-position: 0 12px;
+}
+
+/* Subtle organic ambient animations */
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+@keyframes gentleReveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes twinkleSoft {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 6s ease-in-out infinite;
+}
+
+.animate-gentle-reveal {
+  animation: gentleReveal 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-twinkle-soft {
+  animation: twinkleSoft 4.2s ease-in-out infinite;
+}
+
+/* Tactile 3D perspective stage for 2027 Gift numerals */
+.perspective-stage {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.digit-3d-wrap {
+  transform-style: preserve-3d;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.digit-3d-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.digit-3d-back {
+  transform: rotateY(180deg);
+}
+
+.digit-3d-flipped {
+  transform: rotateY(180deg);
+}
+
+.digit-extrude {
+  text-shadow:
+    0 1px 0 #7E5612,
+    0 2px 0 #724D10,
+    0 3px 0 #66450E,
+    0 4px 0 #593C0C,
+    0 5px 0 #4D340A,
+    0 6px 0 #402B08,
+    0 7px 0 #332206,
+    0 18px 28px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-gentle-reveal,
+  .animate-twinkle-soft {
+    animation: none !important;
+  }
+  .digit-3d-wrap {
+    transition: none !important;
+  }
+}

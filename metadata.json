@@ -1,0 +1,6 @@
+{
+  "name": "Happy New Year 2027 — Our Memories",
+  "description": "Uma experiência digital interativa e personalizável para celebrar a chegada de 2027 com cartas, linha do tempo de memórias, retrospectivas de projetos, galeria, Wrapped 2026 e desejos em 3D.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
