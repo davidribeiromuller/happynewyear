@@ -19,7 +19,9 @@ export function QrCodeModal({
   onUpdateUrl,
 }: QrCodeModalProps) {
   const defaultUrl =
-    typeof window !== 'undefined' ? window.location.origin : '';
+    typeof window !== 'undefined'
+      ? `${window.location.origin}${window.location.pathname.replace(/\/admin\/?$/, '/')}`
+      : '';
   const effectiveUrl = publishedUrl || defaultUrl;
   const [urlInput, setUrlInput] = useState(effectiveUrl);
   const [qrDataUrl, setQrDataUrl] = useState('');

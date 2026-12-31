@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ImagePlus, Link2, Video, X } from 'lucide-react';
 import { MediaItem, MediaKind } from '../types/memory';
 import { generateId, isSafeMediaUrl } from '../utils/logic';
-import { uploadMediaFile } from '../utils/storage';
+import { uploadStorageFile } from '../lib/supabaseStorage';
 
 interface MediaInputProps {
   onAdd: (item: MediaItem) => void;
@@ -71,11 +71,11 @@ export function MediaInput({
 
     setLoading(true);
     try {
-      const uploaded = await uploadMediaFile(file, adminToken);
+      const uploaded = await uploadStorageFile('memories', 'uploads', file);
       onAdd({
         id: generateId('media'),
         kind: uploaded.kind === 'video' ? 'video' : 'image',
-        src: uploaded.url,
+        src: uploaded.publicUrl,
         caption: caption.trim() || undefined,
       });
       setCaption('');

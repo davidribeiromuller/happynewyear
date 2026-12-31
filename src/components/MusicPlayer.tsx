@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { MusicConfig } from '../types/memory';
 import { isSafeMediaUrl } from '../utils/logic';
-import { uploadMediaFile } from '../utils/storage';
+import { uploadStorageFile } from '../lib/supabaseStorage';
 
 interface MusicPlayerProps {
   music: MusicConfig;
@@ -96,8 +96,8 @@ export function MusicPlayer({
       return;
     }
     try {
-      const uploaded = await uploadMediaFile(file, adminToken);
-      setDraftAudioSrc(uploaded.url);
+      const uploaded = await uploadStorageFile('decorations', 'music', file, 'audio');
+      setDraftAudioSrc(uploaded.publicUrl);
       if (!draftTitle) {
         setDraftTitle(file.name.replace(/\.[^.]+$/, ''));
       }
@@ -113,8 +113,8 @@ export function MusicPlayer({
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/') || !adminToken) return;
     try {
-      const uploaded = await uploadMediaFile(file, adminToken);
-      setDraftCoverSrc(uploaded.url);
+      const uploaded = await uploadStorageFile('decorations', 'music', file, 'image');
+      setDraftCoverSrc(uploaded.publicUrl);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao enviar imagem da capa.');
     } finally {
