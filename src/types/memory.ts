@@ -12,13 +12,33 @@ export type AppSection =
 
 export type MemoryFormat = 'journal' | 'photo' | 'letter';
 
-export type MediaKind = 'image' | 'video';
+/**
+ * Media can be previewed inline or offered as a download. Keeping the kind in
+ * the data model lets the library reuse the same item in any chapter.
+ */
+export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'file';
 
 export interface MediaItem {
   id: string;
   kind: MediaKind;
-  src: string; // data URL or https/http URL
+  src: string; // public URL or a safe data URL
   caption?: string;
+  name?: string;
+  description?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  path?: string;
+  bucket?: string;
+  fileId?: string;
+}
+
+export interface ContentAttachment {
+  id: string;
+  targetType: string;
+  targetId: string;
+  file: MediaItem;
+  caption?: string;
+  displayOrder?: number;
 }
 
 export interface TimelineEntry {
@@ -49,11 +69,12 @@ export interface ProjectRetrospective {
   subtitle: string;
   specialMessage: string;
   phases: ProjectPhase[];
+  published?: boolean;
 }
 
 export interface GalleryItem {
   id: string;
-  kind: MediaKind;
+  kind: 'image' | 'video';
   src: string;
   title: string;
   caption: string;
@@ -84,7 +105,9 @@ export interface MusicConfig {
   title: string;
   artist: string;
   coverSrc: string;
-  audioSrc: string; // direct mp3/ogg/wav URL or uploaded audio data URL
+  audioSrc: string; // direct mp3/ogg/wav URL or uploaded audio URL
+  youtubeMainId: string;
+  youtubeFinalId: string;
 }
 
 export interface OpeningConfig {
@@ -93,7 +116,6 @@ export interface OpeningConfig {
   letterTitle: string;
   letterBody: string;
   letterSignature: string;
-  publishedUrl: string;
 }
 
 export interface FinalLetterConfig {
@@ -103,6 +125,11 @@ export interface FinalLetterConfig {
   signature: string;
   photoSrc: string;
   photoCaption: string;
+}
+
+export interface PresentationConfig {
+  chapterOrder: string[];
+  published: boolean;
 }
 
 export interface GiftData {
@@ -117,4 +144,6 @@ export interface GiftData {
   gifts: GiftDigit[];
   finalLetter: FinalLetterConfig;
   music: MusicConfig;
+  attachments: ContentAttachment[];
+  presentation: PresentationConfig;
 }

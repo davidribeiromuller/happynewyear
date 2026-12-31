@@ -1,34 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AdminRouteApp } from './components/admin/AdminRouteApp';
-import { FinalLetterView } from './components/FinalLetterView';
-import { GalleryView } from './components/GalleryView';
-import { Gifts2027View } from './components/Gifts2027View';
-import { GiftMobileTabBar, GiftTopNav } from './components/GiftTopNav';
-import { MemoriesHub } from './components/MemoriesHub';
-import { OpeningLetter } from './components/OpeningLetter';
-import { OpeningScreen } from './components/OpeningScreen';
-import { ProjectRetrospectiveView } from './components/ProjectRetrospectiveView';
-import { QrCodeModal } from './components/QrCodeModal';
-import { TimelineView } from './components/TimelineView';
-import { WrappedView } from './components/WrappedView';
+import { PresentationExperience } from './components/presentation/PresentationExperience';
 import { createDefaultGiftData } from './data/defaults';
 import { fetchPublicGiftData } from './lib/giftRepository';
 import { isAdminRouteLocation } from './lib/supabaseHelpers';
 import { subscribeToPublicContentUpdates } from './lib/sync';
-import { AppSection, GiftData } from './types/memory';
+import type { GiftData } from './types/memory';
 
 function checkIsAdminRoute(): boolean {
   if (typeof window === 'undefined') return false;
   return isAdminRouteLocation(window.location.pathname, window.location.hash);
 }
 
-function getInitialSection(): AppSection {
-  if (typeof window === 'undefined') return 'opening';
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('autostart') === '1') {
-    return 'memories';
-  }
-  return 'opening';
+function preferredReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 export default function App() {
@@ -36,10 +22,9 @@ export default function App() {
   const [data, setData] = useState<GiftData>(() => createDefaultGiftData());
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [section, setSection] = useState<AppSection>(() => getInitialSection());
-  const [qrOpen, setQrOpen] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => preferredReducedMotion());
 
-  // Sync route state across hashchange (GitHub Pages #/admin) and popstate (/admin)
+  // Sync route state across hashchange (GitHub Pages #/admin) and popstate (/admin).
   useEffect(() => {
     const syncRoute = () => setOnAdminRoute(checkIsAdminRoute());
     window.addEventListener('hashchange', syncRoute);
@@ -62,7 +47,6 @@ export default function App() {
     }
   }, []);
 
-  // Load public read-only data from Supabase (graceful default if env not set yet)
   useEffect(() => {
     if (onAdminRoute) return;
     void refreshPublicData();
@@ -72,146 +56,49 @@ export default function App() {
     return unsubscribe;
   }, [onAdminRoute, refreshPublicData]);
 
-  const navigate = useCallback((next: AppSection) => {
-    setSection(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
-
   const exitAdminToPublic = useCallback(() => {
-    if (window.location.hash) {
-      window.location.hash = '#/';
-    }
+    if (window.location.hash) window.location.hash = '#/';
     if (window.location.pathname.replace(/\/+$/, '').endsWith('/admin')) {
       const basePath = window.location.pathname.replace(/\/admin\/?$/, '/') || '/';
       window.history.pushState({}, '', basePath);
     }
     setOnAdminRoute(false);
-    setSection('opening');
     void refreshPublicData();
   }, [refreshPublicData]);
 
-  // Independent private admin panel (/admin or #/admin). No links lead here from public pages.
+  const toggleReducedMotion = useCallback(() => {
+    setReducedMotion((current) => !current);
+  }, []);
+
   if (onAdminRoute) {
     return <AdminRouteApp onExitToPublic={exitAdminToPublic} />;
   }
 
   if (!loaded) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#201B0D] text-[#F2CB91]">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#201B0D] px-6 text-center text-[#F2CB91]">
         <p className="font-serif text-xl italic">Abrindo nossas memórias...</p>
-      </div>
+      </main>
     );
   }
 
-  const showTopNav = section !== 'opening' && section !== 'opening-letter';
-
-  // Public visitor experience is STRICTLY read-only (canEdit={false})
   return (
-    <div className="min-h-screen w-full overflow-x-hidden">
-      {showTopNav && (
-        <GiftTopNav
-          currentSection={section}
-          onNavigate={navigate}
-          onOpenQr={() => setQrOpen(true)}
-          variant={section === 'frozen' ? 'frost' : 'forest'}
-        />
-      )}
-
+    <>
       {loadError && (
         <div
           role="alert"
-          className="fixed bottom-20 left-1/2 z-50 w-[92%] max-w-md -translate-x-1/2 rounded-lg border border-[#D49651]/50 bg-[#393313] px-4 py-3 text-center text-xs text-[#FCF8EF] shadow-lg"
+          className="fixed left-1/2 top-4 z-50 w-[92%] max-w-md -translate-x-1/2 rounded-lg border border-[#D49651]/50 bg-[#393313] px-4 py-3 text-center text-xs text-[#FCF8EF] shadow-lg"
         >
           {loadError}
         </div>
       )}
-
-      {section === 'opening' && (
-        <OpeningScreen
-          opening={data.opening}
-          onStart={() => navigate('opening-letter')}
-          onOpenQr={() => setQrOpen(true)}
-        />
-      )}
-
-      {section === 'opening-letter' && (
-        <OpeningLetter
-          opening={data.opening}
-          canEdit={false}
-          onBack={() => navigate('opening')}
-          onContinue={() => navigate('memories')}
-        />
-      )}
-
-      {section === 'memories' && (
-        <MemoriesHub data={data} onNavigate={navigate} />
-      )}
-
-      {section === 'timeline' && (
-        <TimelineView
-          entries={data.timeline}
-          canEdit={false}
-          onBack={() => navigate('memories')}
-        />
-      )}
-
-      {section === 'frozen' && (
-        <ProjectRetrospectiveView
-          project={data.frozen}
-          canEdit={false}
-          onBack={() => navigate('memories')}
-        />
-      )}
-
-      {section === 'thomas' && (
-        <ProjectRetrospectiveView
-          project={data.thomas}
-          canEdit={false}
-          onBack={() => navigate('memories')}
-        />
-      )}
-
-      {section === 'gallery' && (
-        <GalleryView
-          items={data.gallery}
-          canEdit={false}
-          onBack={() => navigate('memories')}
-        />
-      )}
-
-      {section === 'wrapped' && (
-        <WrappedView
-          data={data}
-          canEdit={false}
-          onNavigate={navigate}
-        />
-      )}
-
-      {section === 'gifts' && (
-        <Gifts2027View
-          gifts={data.gifts}
-          canEdit={false}
-          onNavigate={navigate}
-        />
-      )}
-
-      {section === 'final-letter' && (
-        <FinalLetterView
-          data={data}
-          canEdit={false}
-        />
-      )}
-
-      {showTopNav && (
-        <GiftMobileTabBar currentSection={section} onNavigate={navigate} />
-      )}
-
-      <QrCodeModal
-        isOpen={qrOpen}
-        onClose={() => setQrOpen(false)}
-        publishedUrl={data.opening.publishedUrl}
-        canEdit={false}
+      <PresentationExperience
+        data={data}
+        mainYouTubeId={data.music?.youtubeMainId ?? '6HvJnBpplPc'}
+        finalYouTubeId={data.music?.youtubeFinalId ?? 'Sj8Tug54Hts'}
+        reducedMotion={reducedMotion}
+        onToggleReducedMotion={toggleReducedMotion}
       />
-    </div>
+    </>
   );
 }

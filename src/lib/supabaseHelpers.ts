@@ -1,18 +1,22 @@
-export type StorageBucket = 'memories' | 'projects' | 'gallery' | 'decorations';
+export type StorageBucket = 'memories' | 'projects' | 'gallery' | 'decorations' | 'library';
+export type UploadKind = 'image' | 'video' | 'audio' | 'document' | 'file';
 
 export const ALLOWED_BUCKETS: readonly StorageBucket[] = [
   'memories',
   'projects',
   'gallery',
   'decorations',
+  'library',
 ] as const;
 
 const IMAGE_MIME_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
   'image/png': 'png',
   'image/webp': 'webp',
   'image/gif': 'gif',
   'image/avif': 'avif',
+  'image/svg+xml': 'svg',
 };
 
 const VIDEO_MIME_EXT: Record<string, string> = {
@@ -28,12 +32,84 @@ const AUDIO_MIME_EXT: Record<string, string> = {
   'audio/wav': 'wav',
   'audio/x-wav': 'wav',
   'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
   'audio/aac': 'aac',
 };
+
+const DOCUMENT_MIME_EXT: Record<string, string> = {
+  'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'text/plain': 'txt',
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/csv': 'csv',
+  'application/rtf': 'rtf',
+};
+
+const FILE_MIME_EXT: Record<string, string> = {
+  'application/zip': 'zip',
+  'application/x-zip-compressed': 'zip',
+  'application/x-rar-compressed': 'rar',
+  'application/vnd.rar': 'rar',
+  'application/x-7z-compressed': '7z',
+  'application/octet-stream': 'bin',
+  'application/json': 'json',
+  'text/markdown': 'md',
+};
+
+// Extensions that can be stored and downloaded without executing in the origin.
+const SAFE_EXTENSION_KIND: Record<string, UploadKind> = {
+  jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', gif: 'image', avif: 'image',
+  mp4: 'video', webm: 'video', mov: 'video',
+  mp3: 'audio', wav: 'audio', m4a: 'audio', ogg: 'audio', aac: 'audio',
+  pdf: 'document', doc: 'document', docx: 'document', txt: 'document',
+  ppt: 'document', pptx: 'document', xls: 'document', xlsx: 'document',
+  csv: 'document', rtf: 'document', md: 'document', json: 'document',
+  zip: 'file', rar: 'file', '7z': 'file', tar: 'file', gz: 'file',
+  odt: 'document', ods: 'document', odp: 'document',
+};
+
+const BLOCKED_EXTENSIONS = new Set([
+  'html', 'htm', 'xhtml', 'js', 'mjs', 'css', 'xml', 'exe', 'dll', 'bat',
+  'cmd', 'com', 'scr', 'msi', 'sh', 'bash', 'ps1', 'jar', 'apk', 'app',
+]);
+
+// Storage must not inherit an arbitrary browser-supplied Content-Type. In
+// particular, a .txt file must not be served as text/html and an SVG must
+// always go through sanitizeSvgText before it is made public.
+const SAFE_CONTENT_TYPE: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  gif: 'image/gif', avif: 'image/avif', svg: 'image/svg+xml',
+  mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', ogg: 'audio/ogg', aac: 'audio/aac',
+  pdf: 'application/pdf', doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  txt: 'text/plain', ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  csv: 'text/csv', rtf: 'application/rtf', md: 'text/markdown', json: 'application/json',
+  zip: 'application/zip', rar: 'application/vnd.rar', '7z': 'application/x-7z-compressed',
+  tar: 'application/x-tar', gz: 'application/gzip',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+};
+
+export function safeContentTypeForExtension(extension: string): string {
+  const normalized = extension.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return Object.prototype.hasOwnProperty.call(SAFE_CONTENT_TYPE, normalized)
+    ? SAFE_CONTENT_TYPE[normalized]
+    : 'application/octet-stream';
+}
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB
 export const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 60 MB
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_FILE_BYTES = 100 * 1024 * 1024; // 100 MB for documents/archives
 
 export interface MinimalAuthUser {
   id?: string;
@@ -42,14 +118,9 @@ export interface MinimalAuthUser {
   user_metadata?: Record<string, unknown> | null;
 }
 
-/**
- * Verifies the trusted server-controlled app_metadata.role === 'admin' claim.
- * Intentionally ignores user_metadata (which users can edit themselves).
- */
+/** Verifies the trusted server-controlled app_metadata.role === 'admin' claim. */
 export function isAdminClaim(user: MinimalAuthUser | null | undefined): boolean {
-  if (!user || !user.app_metadata || typeof user.app_metadata !== 'object') {
-    return false;
-  }
+  if (!user || !user.app_metadata || typeof user.app_metadata !== 'object') return false;
   return user.app_metadata.role === 'admin';
 }
 
@@ -63,46 +134,114 @@ export function sanitizeStorageFolder(folder: string): string {
     .slice(0, 80);
 }
 
+export function fileExtension(fileName: string): string {
+  const match = fileName.trim().match(/\.([a-z0-9]+)$/i);
+  return match?.[1]?.toLowerCase() ?? '';
+}
+
+function expectedKindMatches(expectedKind: UploadKind | undefined, kind: UploadKind): boolean {
+  return !expectedKind || expectedKind === kind;
+}
+
+function resultForKind(
+  kind: UploadKind,
+  ext: string,
+  sizeBytes: number,
+  expectedKind?: UploadKind
+): { ok: true; kind: UploadKind; ext: string } | { ok: false; error: string } {
+  if (!expectedKindMatches(expectedKind, kind)) {
+    return { ok: false, error: 'Selecione um arquivo do tipo esperado.' };
+  }
+  const limits: Record<UploadKind, number> = {
+    image: MAX_IMAGE_BYTES,
+    video: MAX_VIDEO_BYTES,
+    audio: MAX_AUDIO_BYTES,
+    document: MAX_FILE_BYTES,
+    file: MAX_FILE_BYTES,
+  };
+  const labels: Record<UploadKind, string> = {
+    image: 'A imagem',
+    video: 'O vídeo',
+    audio: 'O áudio',
+    document: 'O documento',
+    file: 'O arquivo',
+  };
+  if (sizeBytes <= 0 || sizeBytes > limits[kind]) {
+    return {
+      ok: false,
+      error: `${labels[kind]} deve ter no máximo ${Math.round(limits[kind] / 1024 / 1024)} MB.`,
+    };
+  }
+  return { ok: true, kind, ext };
+}
+
+/**
+ * Validates both browser MIME types and filename extensions. SVG is validated
+ * separately before upload so active content is never stored.
+ */
 export function validateUploadFile(
   mimeType: string,
   sizeBytes: number,
-  expectedKind?: 'image' | 'video' | 'audio'
-): { ok: true; kind: 'image' | 'video' | 'audio'; ext: string } | { ok: false; error: string } {
+  expectedKind?: UploadKind,
+  fileName = ''
+): { ok: true; kind: UploadKind; ext: string } | { ok: false; error: string } {
   const normalizedMime = mimeType.toLowerCase().trim();
+  const extFromName = fileExtension(fileName);
 
-  if (normalizedMime in IMAGE_MIME_EXT) {
-    if (expectedKind && expectedKind !== 'image') {
-      return { ok: false, error: 'Selecione um arquivo do tipo esperado.' };
-    }
-    if (sizeBytes <= 0 || sizeBytes > MAX_IMAGE_BYTES) {
-      return { ok: false, error: 'A imagem deve ter no máximo 20 MB.' };
-    }
-    return { ok: true, kind: 'image', ext: IMAGE_MIME_EXT[normalizedMime] };
+  // The extension is a security boundary too: never let a generic or
+  // misleading MIME type bypass SVG sanitization or activate a web format.
+  if (extFromName === 'svg') {
+    return resultForKind('image', 'svg', sizeBytes, expectedKind);
+  }
+  if (BLOCKED_EXTENSIONS.has(extFromName)) {
+    return { ok: false, error: 'Este formato pode executar código. Envie outro formato seguro.' };
   }
 
-  if (normalizedMime in VIDEO_MIME_EXT) {
-    if (expectedKind && expectedKind !== 'video') {
-      return { ok: false, error: 'Selecione um arquivo do tipo esperado.' };
+  if (Object.prototype.hasOwnProperty.call(IMAGE_MIME_EXT, normalizedMime)) {
+    return resultForKind('image', IMAGE_MIME_EXT[normalizedMime], sizeBytes, expectedKind);
+  }
+  if (Object.prototype.hasOwnProperty.call(VIDEO_MIME_EXT, normalizedMime)) {
+    return resultForKind('video', VIDEO_MIME_EXT[normalizedMime], sizeBytes, expectedKind);
+  }
+  if (Object.prototype.hasOwnProperty.call(AUDIO_MIME_EXT, normalizedMime)) {
+    return resultForKind('audio', AUDIO_MIME_EXT[normalizedMime], sizeBytes, expectedKind);
+  }
+  if (Object.prototype.hasOwnProperty.call(DOCUMENT_MIME_EXT, normalizedMime)) {
+    return resultForKind('document', DOCUMENT_MIME_EXT[normalizedMime], sizeBytes, expectedKind);
+  }
+  if (Object.prototype.hasOwnProperty.call(FILE_MIME_EXT, normalizedMime)) {
+    const ext = normalizedMime === 'application/octet-stream' && extFromName
+      ? extFromName
+      : FILE_MIME_EXT[normalizedMime];
+    const kind = Object.prototype.hasOwnProperty.call(SAFE_EXTENSION_KIND, ext)
+      ? SAFE_EXTENSION_KIND[ext]
+      : 'file';
+    if (BLOCKED_EXTENSIONS.has(ext)) {
+      return { ok: false, error: 'Este formato pode executar código. Envie outro formato seguro.' };
     }
-    if (sizeBytes <= 0 || sizeBytes > MAX_VIDEO_BYTES) {
-      return { ok: false, error: 'O vídeo deve ter no máximo 60 MB.' };
-    }
-    return { ok: true, kind: 'video', ext: VIDEO_MIME_EXT[normalizedMime] };
+    return resultForKind(kind, ext || 'bin', sizeBytes, expectedKind);
   }
 
-  if (normalizedMime in AUDIO_MIME_EXT) {
-    if (expectedKind && expectedKind !== 'audio') {
-      return { ok: false, error: 'Selecione um arquivo do tipo esperado.' };
+  // Some phones do not provide a reliable MIME type. Use a conservative
+  // extension allowlist instead of trusting an arbitrary file type.
+  if (extFromName) {
+    if (extFromName === 'svg') {
+      return resultForKind('image', 'svg', sizeBytes, expectedKind);
     }
-    if (sizeBytes <= 0 || sizeBytes > MAX_AUDIO_BYTES) {
-      return { ok: false, error: 'O áudio deve ter no máximo 25 MB.' };
+    if (BLOCKED_EXTENSIONS.has(extFromName)) {
+      return { ok: false, error: 'Este formato pode executar código. Envie outro formato seguro.' };
     }
-    return { ok: true, kind: 'audio', ext: AUDIO_MIME_EXT[normalizedMime] };
+    const kind = Object.prototype.hasOwnProperty.call(SAFE_EXTENSION_KIND, extFromName)
+      ? SAFE_EXTENSION_KIND[extFromName]
+      : undefined;
+    if (kind) return resultForKind(kind, extFromName, sizeBytes, expectedKind);
+    // Other binary formats are allowed as downloads, but never as active web content.
+    return resultForKind('file', extFromName, sizeBytes, expectedKind);
   }
 
   return {
     ok: false,
-    error: 'Formato não permitido. Use JPG, PNG, WebP, GIF, AVIF, MP4, WebM, MOV, MP3, OGG, WAV ou M4A.',
+    error: 'Formato não reconhecido. Envie uma imagem, vídeo, áudio, documento ou arquivo de download seguro.',
   };
 }
 
@@ -120,7 +259,6 @@ export function extractOwnedStorageObject(
   const trimmed = publicUrlOrPath.trim();
   if (!trimmed) return null;
 
-  // Match Supabase public storage URL: /storage/v1/object/public/<bucket>/<path>
   const match = trimmed.match(/\/storage\/v1\/object\/public\/([a-z0-9_-]+)\/(.+)$/i);
   if (match) {
     const bucket = match[1] as StorageBucket;
@@ -131,7 +269,6 @@ export function extractOwnedStorageObject(
     return null;
   }
 
-  // Raw bucket-relative path (no scheme)
   if (
     fallbackBucket &&
     ALLOWED_BUCKETS.includes(fallbackBucket) &&
@@ -141,7 +278,6 @@ export function extractOwnedStorageObject(
   ) {
     return { bucket: fallbackBucket, path: trimmed };
   }
-
   return null;
 }
 
@@ -159,9 +295,7 @@ export function isSafePublicMediaReference(value: string): boolean {
   }
 }
 
-/**
- * Hash-compatible route detection for GitHub Pages (supports both #/admin and /admin).
- */
+/** Hash-compatible route detection for GitHub Pages (supports #/admin and /admin). */
 export function isAdminRouteLocation(pathname: string, hash: string): boolean {
   const cleanHash = hash.replace(/^#/, '').split('?')[0].replace(/\/+$/, '');
   if (cleanHash === '/admin' || cleanHash === 'admin') return true;

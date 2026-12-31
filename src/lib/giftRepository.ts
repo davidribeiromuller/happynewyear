@@ -3,13 +3,16 @@ import type {
   GalleryItem,
   GiftData,
   GiftDigit,
+  ContentAttachment,
   MediaItem,
+  MediaKind,
   MemoryFormat,
   ProjectPhase,
   TimelineEntry,
 } from '../types/memory';
 import { getSupabaseClient, isSupabaseConfigured, requireSupabaseClient } from './supabase';
 import { removeStorageFileIfOwned, resolveStoragePublicUrl } from './supabaseStorage';
+import type { StorageBucket, UploadKind } from './supabaseHelpers';
 
 // -----------------------------------------------------------------------------
 // Row types mirroring supabase/schema.sql
@@ -23,7 +26,7 @@ export interface TimelineMemoryRow {
   category: string;
   format: MemoryFormat;
   caption: string;
-  media: Array<{ id: string; kind: 'image' | 'video'; src: string; path?: string; caption?: string }>;
+  media: MediaItem[];
   display_order: number;
   is_published: boolean;
   created_at: string;
@@ -53,7 +56,7 @@ export interface ProjectStageRow {
   stage_date: string | null;
   image_path: string;
   video_path: string;
-  media: Array<{ id: string; kind: 'image' | 'video'; src: string; path?: string; caption?: string }>;
+  media: MediaItem[];
   display_order: number;
   created_at: string;
   updated_at: string;
@@ -85,12 +88,13 @@ export interface SiteContentRow {
 export interface Gift2027Row {
   id: string;
   number_position: number;
-  digit: '2' | '0' | '7';
+  digit: string;
   label: string;
   gift_type: 'Promessa' | 'Desejo' | 'Experiência' | 'Mensagem';
   title: string;
   message: string;
   display_order: number;
+  is_published: boolean;
   updated_at: string;
 }
 
@@ -101,6 +105,35 @@ export interface SiteSettingRow {
   updated_at: string;
 }
 
+export interface MediaFileRow {
+  id: string;
+  bucket: StorageBucket;
+  storage_path: string;
+  original_name: string;
+  display_name: string;
+  category: string;
+  description: string;
+  caption: string;
+  mime_type: string;
+  file_ext: string;
+  size_bytes: number;
+  kind: UploadKind;
+  display_order: number;
+  is_published: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContentAttachmentRow {
+  id: string;
+  target_type: string;
+  target_id: string;
+  file_id: string;
+  caption: string;
+  display_order: number;
+  created_at: string;
+}
+
 export interface AdminSnapshot {
   timeline: TimelineMemoryRow[];
   projects: ProjectRow[];
@@ -109,26 +142,68 @@ export interface AdminSnapshot {
   siteContent: SiteContentRow[];
   gifts: Gift2027Row[];
   siteSettings: SiteSettingRow[];
+  files: MediaFileRow[];
+  attachments: ContentAttachmentRow[];
   giftData: GiftData;
 }
 
-function mapMediaArray(
-  items: unknown,
-  bucket: 'memories' | 'projects'
-): MediaItem[] {
+function normalizeMediaKind(value: unknown): MediaKind {
+  return value === 'video' || value === 'audio' || value === 'document' || value === 'file'
+    ? value
+    : 'image';
+}
+
+function mapMediaArray(items: unknown, bucket: StorageBucket): MediaItem[] {
   if (!Array.isArray(items)) return [];
   return items
     .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
     .map((m, idx) => {
       const rawSrc = typeof m.src === 'string' && m.src ? m.src : typeof m.path === 'string' ? m.path : '';
+      const rawBucket = typeof m.bucket === 'string' ? m.bucket as StorageBucket : bucket;
       return {
         id: typeof m.id === 'string' && m.id ? m.id : `media-${idx}`,
-        kind: (m.kind === 'video' ? 'video' : 'image') as 'image' | 'video',
-        src: resolveStoragePublicUrl(bucket, rawSrc),
+        kind: normalizeMediaKind(m.kind),
+        src: resolveStoragePublicUrl(rawBucket, rawSrc),
         caption: typeof m.caption === 'string' ? m.caption : undefined,
+        name: typeof m.name === 'string' ? m.name : undefined,
+        description: typeof m.description === 'string' ? m.description : undefined,
+        mimeType: typeof m.mimeType === 'string' ? m.mimeType : undefined,
+        sizeBytes: typeof m.sizeBytes === 'number' ? m.sizeBytes : undefined,
+        path: typeof m.path === 'string' ? m.path : undefined,
+        bucket: rawBucket,
+        fileId: typeof m.fileId === 'string' ? m.fileId : undefined,
       };
     })
     .filter((m) => m.src.length > 0);
+}
+
+function mediaFileToItem(row: MediaFileRow): MediaItem {
+  return {
+    id: row.id,
+    fileId: row.id,
+    kind: row.kind,
+    src: resolveStoragePublicUrl(row.bucket, row.storage_path),
+    path: row.storage_path,
+    bucket: row.bucket,
+    name: row.display_name || row.original_name,
+    description: row.description,
+    caption: row.caption,
+    mimeType: row.mime_type,
+    sizeBytes: row.size_bytes,
+  };
+}
+
+function parseChapterOrder(value: string | undefined, fallback: string[]): string[] {
+  if (!value) return fallback;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return fallback;
+    const allowed = new Set(['opening', 'memories', 'wrapped', 'gifts', 'final']);
+    const result = parsed.filter((item): item is string => typeof item === 'string' && allowed.has(item));
+    return result.length === fallback.length && new Set(result).size === result.length ? result : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function mapSnapshotToGiftData(
@@ -138,11 +213,53 @@ function mapSnapshotToGiftData(
   galleryRows: GalleryItemRow[],
   contentRows: SiteContentRow[],
   giftRows: Gift2027Row[],
-  settingRows: SiteSettingRow[]
+  settingRows: SiteSettingRow[],
+  fileRows: MediaFileRow[],
+  attachmentRows: ContentAttachmentRow[],
+  onlyPublished = false
 ): GiftData {
   const defaults = createDefaultGiftData();
   const contentMap = new Map(contentRows.map((r) => [r.content_key, r.content]));
   const settingMap = new Map(settingRows.map((r) => [r.setting_key, r.setting_value]));
+  const fileMap = new Map(fileRows.map((r) => [r.id, r]));
+  const presentationPublished = settingMap.get('presentation_published') !== 'false';
+  const timelineIds = new Set(timelineRows.map((row) => row.id));
+  const galleryIds = new Set(galleryRows.map((row) => row.id));
+  const giftIds = new Set(giftRows.map((row) => row.id));
+  const targetIsVisible = (targetType: string, targetId: string): boolean => {
+    if (targetType === 'timeline') return timelineIds.has(targetId);
+    if (targetType === 'gallery') return galleryIds.has(targetId);
+    if (targetType === 'gift') return giftIds.has(targetId);
+    if (targetType === 'project') {
+      return projectRows.some((project) => project.slug === targetId || project.id === targetId);
+    }
+    if (targetType === 'project_stage') {
+      const stage = stageRows.find((item) => item.id === targetId);
+      return Boolean(stage && projectRows.some((project) => project.id === stage.project_id));
+    }
+    if (targetType === 'chapter') {
+      return presentationPublished && ['opening', 'memories', 'wrapped', 'gifts', 'final'].includes(targetId);
+    }
+    if (['opening_letter', 'final_letter', 'memories', 'wrapped'].includes(targetType)) {
+      return presentationPublished;
+    }
+    return false;
+  };
+  const attachments: ContentAttachment[] = [];
+  for (const row of attachmentRows) {
+    const file = fileMap.get(row.file_id);
+    if (!file || (onlyPublished && !file.is_published)) continue;
+    if (onlyPublished && !targetIsVisible(row.target_type, row.target_id)) continue;
+    attachments.push({
+      id: row.id,
+      targetType: row.target_type,
+      targetId: row.target_id,
+      file: mediaFileToItem(file),
+      caption: row.caption || undefined,
+      displayOrder: row.display_order,
+    });
+  }
+  attachments.sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
 
   const timeline: TimelineEntry[] = timelineRows.map((row) => ({
     id: row.id,
@@ -162,7 +279,7 @@ function mapSnapshotToGiftData(
     fallback: GiftData['frozen']
   ): GiftData['frozen'] => {
     const project = projectRows.find((p) => p.slug === slug);
-    if (!project) return fallback;
+    if (!project) return { ...fallback, published: false };
     const stages = stageRows
       .filter((s) => s.project_id === project.id)
       .sort((a, b) => a.display_order - b.display_order);
@@ -204,6 +321,7 @@ function mapSnapshotToGiftData(
       subtitle: project.subtitle || fallback.subtitle,
       specialMessage: project.content || project.description || '',
       phases: mappedPhases,
+      published: project.is_published,
     };
   };
 
@@ -231,7 +349,7 @@ function mapSnapshotToGiftData(
             message: g.message,
             type: g.gift_type,
           }))
-      : defaults.gifts;
+      : [];
 
   const finalPhotoPath = contentMap.get('final_letter_photo_path') ?? '';
   const musicCoverPath = settingMap.get('music_cover_path') ?? '';
@@ -249,7 +367,6 @@ function mapSnapshotToGiftData(
           ? contentMap.get('opening_letter_body') ?? ''
           : defaults.opening.letterBody,
       letterSignature: contentMap.get('opening_letter_signature') ?? '',
-      publishedUrl: settingMap.get('published_url') ?? '',
     },
     timeline,
     frozen: buildProject('frozen', defaults.frozen),
@@ -276,6 +393,13 @@ function mapSnapshotToGiftData(
       artist: settingMap.get('music_artist') ?? '',
       coverSrc: musicCoverPath ? resolveStoragePublicUrl('decorations', musicCoverPath) : '',
       audioSrc: musicAudioPath ? resolveStoragePublicUrl('decorations', musicAudioPath) : '',
+      youtubeMainId: settingMap.get('music_youtube_id') ?? defaults.music.youtubeMainId,
+      youtubeFinalId: settingMap.get('final_music_youtube_id') ?? defaults.music.youtubeFinalId,
+    },
+    attachments,
+    presentation: {
+      chapterOrder: parseChapterOrder(settingMap.get('chapter_order'), defaults.presentation.chapterOrder),
+      published: settingMap.get('presentation_published') !== 'false',
     },
   };
 }
@@ -306,14 +430,22 @@ async function fetchAllTables(onlyPublished: boolean): Promise<AdminSnapshot> {
     .order('created_at', { ascending: true });
   if (onlyPublished) galleryQuery = galleryQuery.eq('is_published', true);
 
-  const [tlRes, prRes, stRes, glRes, scRes, gfRes, ssRes] = await Promise.all([
+  let filesQuery = client.from('media_files').select('*').order('display_order', { ascending: true });
+  if (onlyPublished) filesQuery = filesQuery.eq('is_published', true);
+
+  let giftsQuery = client.from('gifts_2027').select('*').order('number_position', { ascending: true });
+  if (onlyPublished) giftsQuery = giftsQuery.eq('is_published', true);
+
+  const [tlRes, prRes, stRes, glRes, scRes, gfRes, ssRes, fileRes, attachmentRes] = await Promise.all([
     timelineQuery,
     projectsQuery,
     client.from('project_stages').select('*').order('display_order', { ascending: true }),
     galleryQuery,
     client.from('site_content').select('*'),
-    client.from('gifts_2027').select('*').order('number_position', { ascending: true }),
+    giftsQuery,
     client.from('site_settings').select('*'),
+    filesQuery,
+    client.from('content_attachments').select('*').order('display_order', { ascending: true }),
   ]);
 
   const firstErr =
@@ -323,7 +455,9 @@ async function fetchAllTables(onlyPublished: boolean): Promise<AdminSnapshot> {
     glRes.error ||
     scRes.error ||
     gfRes.error ||
-    ssRes.error;
+    ssRes.error ||
+    fileRes.error ||
+    attachmentRes.error;
   if (firstErr) {
     throw new Error(`Erro ao carregar dados do Supabase: ${firstErr.message}`);
   }
@@ -335,6 +469,8 @@ async function fetchAllTables(onlyPublished: boolean): Promise<AdminSnapshot> {
   const siteContent = (scRes.data ?? []) as SiteContentRow[];
   const gifts = (gfRes.data ?? []) as Gift2027Row[];
   const siteSettings = (ssRes.data ?? []) as SiteSettingRow[];
+  const files = (fileRes.data ?? []) as MediaFileRow[];
+  const attachments = (attachmentRes.data ?? []) as ContentAttachmentRow[];
 
   return {
     timeline,
@@ -344,6 +480,8 @@ async function fetchAllTables(onlyPublished: boolean): Promise<AdminSnapshot> {
     siteContent,
     gifts,
     siteSettings,
+    files,
+    attachments,
     giftData: mapSnapshotToGiftData(
       timeline,
       projects,
@@ -351,7 +489,10 @@ async function fetchAllTables(onlyPublished: boolean): Promise<AdminSnapshot> {
       gallery,
       siteContent,
       gifts,
-      siteSettings
+      siteSettings,
+      files,
+      attachments,
+      onlyPublished
     ),
   };
 }
@@ -408,10 +549,21 @@ export async function saveTimelineMemory(
   return data as TimelineMemoryRow;
 }
 
+async function removeAttachmentsForTarget(targetType: string, targetId: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client
+    .from('content_attachments')
+    .delete()
+    .eq('target_type', targetType)
+    .eq('target_id', targetId);
+  if (error) throw new Error(error.message);
+}
+
 export async function deleteTimelineMemory(row: TimelineMemoryRow): Promise<void> {
   const client = requireSupabaseClient();
   const { error } = await client.from('timeline_memories').delete().eq('id', row.id);
   if (error) throw new Error(error.message);
+  await removeAttachmentsForTarget('timeline', row.id);
 
   // Clean up orphaned Storage files
   for (const item of row.media ?? []) {
@@ -489,6 +641,7 @@ export async function deleteProjectStage(stage: ProjectStageRow): Promise<void> 
   const client = requireSupabaseClient();
   const { error } = await client.from('project_stages').delete().eq('id', stage.id);
   if (error) throw new Error(error.message);
+  await removeAttachmentsForTarget('project_stage', stage.id);
 
   const refs = new Set<string>();
   if (stage.image_path) refs.add(stage.image_path);
@@ -559,6 +712,7 @@ export async function deleteGalleryItem(item: GalleryItemRow): Promise<void> {
   const client = requireSupabaseClient();
   const { error } = await client.from('gallery_items').delete().eq('id', item.id);
   if (error) throw new Error(error.message);
+  await removeAttachmentsForTarget('gallery', item.id);
   await removeStorageFileIfOwned(item.media_path, 'gallery');
 }
 
@@ -590,7 +744,7 @@ export async function upsertSiteContentEntries(
 }
 
 export async function saveGift2027(
-  row: Pick<Gift2027Row, 'id' | 'gift_type' | 'title' | 'message'>
+  row: Pick<Gift2027Row, 'id' | 'gift_type' | 'title' | 'message' | 'is_published'>
 ): Promise<void> {
   const client = requireSupabaseClient();
   const { error } = await client
@@ -599,6 +753,7 @@ export async function saveGift2027(
       gift_type: row.gift_type,
       title: row.title.trim(),
       message: row.message,
+      is_published: row.is_published,
     })
     .eq('id', row.id);
   if (error) throw new Error(error.message);
@@ -612,4 +767,125 @@ export async function upsertSiteSettings(
     .from('site_settings')
     .upsert(entries, { onConflict: 'setting_key' });
   if (error) throw new Error(error.message);
+}
+
+// -----------------------------------------------------------------------------
+// Admin CRUD: reusable file library and content attachments
+// -----------------------------------------------------------------------------
+export async function saveMediaFile(
+  input: Omit<MediaFileRow, 'id' | 'created_at' | 'updated_at'> & { id?: string }
+): Promise<MediaFileRow> {
+  const client = requireSupabaseClient();
+  const payload = {
+    bucket: input.bucket,
+    storage_path: input.storage_path,
+    original_name: input.original_name,
+    display_name: input.display_name.trim() || input.original_name,
+    category: input.category,
+    description: input.description,
+    caption: input.caption,
+    mime_type: input.mime_type,
+    file_ext: input.file_ext,
+    size_bytes: input.size_bytes,
+    kind: input.kind,
+    display_order: input.display_order,
+    is_published: input.is_published,
+  };
+  if (input.id) {
+    const { data, error } = await client.from('media_files').update(payload).eq('id', input.id).select('*').single();
+    if (error) throw new Error(error.message);
+    return data as MediaFileRow;
+  }
+  const { data, error } = await client.from('media_files').insert(payload).select('*').single();
+  if (error) throw new Error(error.message);
+  return data as MediaFileRow;
+}
+
+export async function deleteMediaFile(row: MediaFileRow): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.from('media_files').delete().eq('id', row.id);
+  if (error) throw new Error(error.message);
+  await removeStorageFileIfOwned(row.storage_path, row.bucket);
+}
+
+export async function updateMediaFileOrder(updates: Array<{ id: string; display_order: number }>): Promise<void> {
+  const client = requireSupabaseClient();
+  const results = await Promise.all(
+    updates.map((update) =>
+      client.from('media_files').update({ display_order: update.display_order }).eq('id', update.id)
+    )
+  );
+  const failure = results.find((result) => result.error);
+  if (failure?.error) throw new Error(failure.error.message);
+}
+
+/**
+ * Replaces the set of library files linked to one content target. The target
+ * IDs are stable Supabase IDs (or stable keys for letters/chapters), so the
+ * same file can be reused in many places without copying the Storage object.
+ */
+export async function setContentAttachments(
+  targetType: string,
+  targetId: string,
+  fileIds: string[],
+  caption = ''
+): Promise<void> {
+  const client = requireSupabaseClient();
+  const desiredIds = Array.from(new Set(fileIds.filter(Boolean)));
+  const { data: existing, error: readError } = await client
+    .from('content_attachments')
+    .select('id,file_id')
+    .eq('target_type', targetType)
+    .eq('target_id', targetId);
+  if (readError) throw new Error(readError.message);
+
+  const rows = (existing ?? []) as Array<{ id: string; file_id: string }>;
+  const removed = rows.filter((row) => !desiredIds.includes(row.file_id));
+  if (removed.length) {
+    const { error } = await client.from('content_attachments').delete().in('id', removed.map((row) => row.id));
+    if (error) throw new Error(error.message);
+  }
+
+  const payload = desiredIds.map((fileId, displayOrder) => ({
+    target_type: targetType,
+    target_id: targetId,
+    file_id: fileId,
+    caption,
+    display_order: displayOrder,
+  }));
+  if (payload.length) {
+    const { error } = await client
+      .from('content_attachments')
+      .upsert(payload, { onConflict: 'target_type,target_id,file_id' });
+    if (error) throw new Error(error.message);
+  }
+}
+
+export async function createGift2027(
+  input: Omit<Gift2027Row, 'id' | 'updated_at'>
+): Promise<Gift2027Row> {
+  const client = requireSupabaseClient();
+  const { data, error } = await client
+    .from('gifts_2027')
+    .insert({
+      number_position: input.number_position,
+      digit: input.digit,
+      label: input.label.trim() || 'Nova mensagem',
+      gift_type: input.gift_type,
+      title: input.title.trim(),
+      message: input.message,
+      display_order: input.display_order,
+      is_published: input.is_published,
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return data as Gift2027Row;
+}
+
+export async function deleteGift2027(id: string): Promise<void> {
+  const client = requireSupabaseClient();
+  const { error } = await client.from('gifts_2027').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+  await removeAttachmentsForTarget('gift', id);
 }

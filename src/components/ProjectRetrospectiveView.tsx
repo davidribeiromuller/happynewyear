@@ -16,6 +16,7 @@ import { MediaInput } from './MediaInput';
 interface ProjectRetrospectiveViewProps {
   project: ProjectRetrospective;
   canEdit?: boolean;
+  hideChrome?: boolean;
   adminToken?: string | null;
   onUpdate?: (project: ProjectRetrospective) => void;
   onBack: () => void;
@@ -24,6 +25,7 @@ interface ProjectRetrospectiveViewProps {
 export function ProjectRetrospectiveView({
   project,
   canEdit = false,
+  hideChrome = false,
   adminToken = null,
   onUpdate,
   onBack,
@@ -122,14 +124,14 @@ export function ProjectRetrospectiveView({
         />
 
         <div className="relative mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16">
-          <button
+          {!hideChrome && (<button
             type="button"
             onClick={onBack}
             className={`flex min-h-[44px] items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium transition-opacity hover:opacity-80 ${theme.accent}`}
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Voltar às memórias</span>
-          </button>
+          </button>)}
 
           <div className="mt-6 flex items-center gap-2.5">
             <ThemeIcon className={`h-5 w-5 ${theme.goldHint}`} />

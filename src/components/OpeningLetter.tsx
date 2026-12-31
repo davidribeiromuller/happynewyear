@@ -6,6 +6,7 @@ import { OpeningConfig } from '../types/memory';
 interface OpeningLetterProps {
   opening: OpeningConfig;
   canEdit?: boolean;
+  hideChrome?: boolean;
   onUpdate?: (patch: Partial<OpeningConfig>) => void;
   onBack: () => void;
   onContinue: () => void;
@@ -14,6 +15,7 @@ interface OpeningLetterProps {
 export function OpeningLetter({
   opening,
   canEdit = false,
+  hideChrome = false,
   onUpdate,
   onBack,
   onContinue,
@@ -56,7 +58,7 @@ export function OpeningLetter({
 
       <div className="relative z-10 w-full max-w-2xl animate-gentle-reveal">
         {/* Top quiet navigation */}
-        <div className="mb-6 flex items-center justify-between gap-4">
+        {!hideChrome && (<div className="mb-6 flex items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBack}
@@ -96,7 +98,7 @@ export function OpeningLetter({
                 </button>
               </div>
             ))}
-        </div>
+        </div>)}
 
         {/* Aged parchment letter card */}
         <article className="relative rounded-sm border border-[#9C7A3C]/45 bg-[#F8F1E4] p-3 shadow-[0_24px_60px_-24px_rgba(43,33,24,0.35)] sm:p-5">
@@ -208,7 +210,7 @@ export function OpeningLetter({
         </article>
 
         {/* Continue CTA */}
-        <div className="mt-8 flex justify-center">
+        {!hideChrome && (<div className="mt-8 flex justify-center">
           <button
             type="button"
             onClick={onContinue}
@@ -217,7 +219,7 @@ export function OpeningLetter({
             <span>Entrar nas nossas memórias</span>
             <ArrowRight className="h-4 w-4" />
           </button>
-        </div>
+        </div>)}
       </div>
     </main>
   );

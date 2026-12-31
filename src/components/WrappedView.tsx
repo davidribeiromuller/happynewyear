@@ -12,6 +12,7 @@ import { computeWrappedStats } from '../utils/logic';
 interface WrappedViewProps {
   data: GiftData;
   canEdit?: boolean;
+  hideChrome?: boolean;
   onUpdateWrapped?: (patch: Partial<WrappedCustomFields>) => void;
   onNavigate: (section: AppSection) => void;
 }
@@ -19,6 +20,7 @@ interface WrappedViewProps {
 export function WrappedView({
   data,
   canEdit = false,
+  hideChrome = false,
   onUpdateWrapped,
   onNavigate,
 }: WrappedViewProps) {
@@ -202,7 +204,7 @@ export function WrappedView({
             onSave={saveEdit}
           />
 
-          <div className="pt-4">
+          {!hideChrome && (<div className="pt-4">
             <button
               type="button"
               onClick={() => onNavigate('gifts')}
@@ -211,7 +213,7 @@ export function WrappedView({
               <span>Descobrir GIFTS 2027</span>
               <ArrowRight className="h-4 w-4" />
             </button>
-          </div>
+          </div>)}
         </div>
       ),
     },

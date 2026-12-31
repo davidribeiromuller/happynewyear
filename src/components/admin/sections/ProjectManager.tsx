@@ -126,6 +126,13 @@ export function ProjectManager({
       onNotify('Informe o título da etapa.', true);
       return;
     }
+    const originalStage = stages.find((stage) => stage.id === editingStage.id);
+    const originalReferences = originalStage
+      ? Array.from(new Set([
+          ...[originalStage.image_path, originalStage.video_path],
+          ...(originalStage.media ?? []).map((item) => item.path || item.src),
+        ].filter((reference): reference is string => Boolean(reference))))
+      : [];
     setSavingStage(true);
     try {
       await saveProjectStage({
@@ -133,6 +140,14 @@ export function ProjectManager({
         project_id: project.id,
         stage_date: editingStage.stage_date || null,
       });
+      const retainedReferences = new Set([
+        editingStage.image_path,
+        editingStage.video_path,
+        ...editingStage.media.map((item) => item.path || item.src),
+      ].filter((reference): reference is string => Boolean(reference)));
+      for (const reference of originalReferences) {
+        if (!retainedReferences.has(reference)) await removeStorageFileIfOwned(reference, 'projects');
+      }
       setEditingStage(null);
       await onRefresh();
       onNotify('Etapa salva no Supabase.');
@@ -173,14 +188,14 @@ export function ProjectManager({
     }
   };
 
-  const removeStageMedia = async (id: string) => {
+  const removeStageMedia = (id: string) => {
     if (!editingStage) return;
     const target = editingStage.media.find((m) => m.id === id);
-    if (target?.path) {
-      await removeStorageFileIfOwned(target.path, 'projects');
-    }
+    // Keep the saved stage untouched until the user confirms the edit.
     setEditingStage({
       ...editingStage,
+      image_path: target?.kind === 'image' ? '' : editingStage.image_path,
+      video_path: target?.kind === 'video' ? '' : editingStage.video_path,
       media: editingStage.media.filter((m) => m.id !== id),
     });
   };
@@ -350,6 +365,7 @@ export function ProjectManager({
               <AdminMediaUploader
                 bucket="projects"
                 folder={slug}
+                allowedKinds={['image', 'video']}
                 multiple
                 label="Enviar mídia da etapa"
                 onUploaded={(files) => {
@@ -359,7 +375,7 @@ export function ProjectManager({
                           ...prev,
                           media: [
                             ...prev.media,
-                            ...files.map((f) => ({
+                            ...files.filter((f) => f.kind === 'image' || f.kind === 'video').map((f) => ({
                               id: generateId('st-m'),
                               kind: f.kind === 'video' ? ('video' as const) : ('image' as const),
                               src: f.publicUrl,
@@ -371,6 +387,10 @@ export function ProjectManager({
                   );
                 }}
                 onExternalUrl={(url, kind) => {
+                  if (kind !== 'image' && kind !== 'video') {
+                    onNotify('Use a Biblioteca de arquivos para anexar áudios, documentos ou outros formatos.', true);
+                    return;
+                  }
                   setEditingStage((prev) =>
                     prev
                       ? {

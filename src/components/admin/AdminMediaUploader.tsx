@@ -1,18 +1,19 @@
 import { useRef, useState } from 'react';
 import { Link2, Loader2, Upload } from 'lucide-react';
-import { isSafePublicMediaReference, type StorageBucket } from '../../lib/supabaseHelpers';
+import { isSafePublicMediaReference, validateUploadFile, type StorageBucket, type UploadKind } from '../../lib/supabaseHelpers';
 import { uploadStorageFile, type UploadedStorageFile } from '../../lib/supabaseStorage';
 
 interface AdminMediaUploaderProps {
   bucket: StorageBucket;
   folder: string;
   accept?: string;
-  expectedKind?: 'image' | 'video' | 'audio';
+  expectedKind?: UploadKind;
+  allowedKinds?: readonly UploadKind[];
   multiple?: boolean;
   label?: string;
   onUploaded: (files: UploadedStorageFile[]) => void;
   allowExternalUrl?: boolean;
-  onExternalUrl?: (url: string, kind: 'image' | 'video' | 'audio') => void;
+  onExternalUrl?: (url: string, kind: UploadKind) => void;
 }
 
 export function AdminMediaUploader({
@@ -20,6 +21,7 @@ export function AdminMediaUploader({
   folder,
   accept = 'image/*,video/*',
   expectedKind,
+  allowedKinds,
   multiple = false,
   label = 'Enviar arquivo',
   onUploaded,
@@ -38,7 +40,17 @@ export function AdminMediaUploader({
     setUploading(true);
     const results: UploadedStorageFile[] = [];
     try {
-      for (const file of Array.from(fileList)) {
+      const files = Array.from(fileList);
+      if (allowedKinds) {
+        for (const file of files) {
+          const check = validateUploadFile(file.type, file.size, expectedKind, file.name);
+          if (!check.ok) throw new Error(check.error);
+          if (!allowedKinds.includes(check.kind)) {
+            throw new Error('Este editor aceita somente imagens e vídeos. Use a Biblioteca de arquivos para outros formatos.');
+          }
+        }
+      }
+      for (const file of files) {
         const uploaded = await uploadStorageFile(bucket, folder, file, expectedKind);
         results.push(uploaded);
       }
@@ -60,13 +72,21 @@ export function AdminMediaUploader({
       setError('Informe uma URL pública válida iniciando com https:// ou http://.');
       return;
     }
-    const guessedKind: 'image' | 'video' | 'audio' =
+    const guessedKind: UploadKind =
       expectedKind ??
       (/\.(mp4|webm|mov)(\?|$)/i.test(trimmed)
         ? 'video'
-        : /\.(mp3|ogg|wav|m4a)(\?|$)/i.test(trimmed)
+        : /\.(mp3|ogg|wav|m4a|aac)(\?|$)/i.test(trimmed)
         ? 'audio'
+        : /\.(pdf|docx?|txt|pptx?|xlsx?|csv|rtf|md|json)(\?|$)/i.test(trimmed)
+        ? 'document'
+        : /\.(zip|rar|7z|tar|gz)(\?|$)/i.test(trimmed)
+        ? 'file'
         : 'image');
+    if (allowedKinds && !allowedKinds.includes(guessedKind)) {
+      setError('Este editor aceita somente imagens e vídeos. Use a Biblioteca de arquivos para outros formatos.');
+      return;
+    }
     onExternalUrl?.(trimmed, guessedKind);
     setUrlValue('');
     setShowUrl(false);

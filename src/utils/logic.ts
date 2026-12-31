@@ -1,4 +1,4 @@
-import { TIMELINE_END_DATE, TIMELINE_MONTHS, TIMELINE_START_DATE } from '../data/defaults';
+import { createDefaultGiftData, TIMELINE_END_DATE, TIMELINE_MONTHS, TIMELINE_START_DATE } from '../data/defaults';
 import { GiftData, TimelineEntry } from '../types/memory';
 
 export function isValidTimelineDate(dateStr: string): boolean {
@@ -124,11 +124,13 @@ export function computeWrappedStats(data: GiftData): ComputedWrappedStats {
 
   let photosCount = 0;
   let videosCount = 0;
+  let otherFilesCount = 0;
 
   for (const entry of data.timeline) {
     for (const m of entry.media) {
       if (m.kind === 'video') videosCount += 1;
-      else photosCount += 1;
+      else if (m.kind === 'image') photosCount += 1;
+      else otherFilesCount += 1;
     }
   }
 
@@ -140,8 +142,15 @@ export function computeWrappedStats(data: GiftData): ComputedWrappedStats {
   for (const phase of [...data.frozen.phases, ...data.thomas.phases]) {
     for (const m of phase.media) {
       if (m.kind === 'video') videosCount += 1;
-      else photosCount += 1;
+      else if (m.kind === 'image') photosCount += 1;
+      else otherFilesCount += 1;
     }
+  }
+
+  for (const attachment of data.attachments ?? []) {
+    if (attachment.file.kind === 'video') videosCount += 1;
+    else if (attachment.file.kind === 'image') photosCount += 1;
+    else otherFilesCount += 1;
   }
 
   if (data.finalLetter.photoSrc.trim()) {
@@ -170,7 +179,7 @@ export function computeWrappedStats(data: GiftData): ComputedWrappedStats {
 
   return {
     memoriesCount,
-    mediaCount: photosCount + videosCount,
+    mediaCount: photosCount + videosCount + otherFilesCount,
     photosCount,
     videosCount,
     monthsCoveredCount: monthSet.size,
@@ -218,7 +227,13 @@ export function validateImportedGiftData(raw: unknown): GiftData | null {
   if (!Array.isArray(obj.frozen.phases) || !Array.isArray(obj.thomas.phases)) {
     return null;
   }
-  return obj as GiftData;
+  const defaults = createDefaultGiftData();
+  return {
+    ...obj,
+    music: { ...defaults.music, ...(obj.music ?? {}) },
+    attachments: Array.isArray(obj.attachments) ? obj.attachments : [],
+    presentation: { ...defaults.presentation, ...(obj.presentation ?? {}) },
+  } as GiftData;
 }
 
 export function generateId(prefix = 'id'): string {

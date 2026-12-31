@@ -34,6 +34,7 @@ import { MediaInput } from './MediaInput';
 interface TimelineViewProps {
   entries: TimelineEntry[];
   canEdit?: boolean;
+  hideChrome?: boolean;
   adminToken?: string | null;
   onChange?: (entries: TimelineEntry[]) => void;
   onBack: () => void;
@@ -65,6 +66,7 @@ const FORMAT_OPTIONS: {
 export function TimelineView({
   entries,
   canEdit = false,
+  hideChrome = false,
   adminToken = null,
   onChange,
   onBack,
@@ -199,7 +201,7 @@ export function TimelineView({
     <section className="min-h-[calc(100vh-3.5rem)] w-full bg-gradient-to-b from-[#201B0D] via-[#2A2411] to-[#201B0D] pb-28 text-[#FCF8EF] md:pb-20">
       <div className="mx-auto max-w-5xl px-4 pt-8 sm:px-6 sm:pt-12">
         {/* Back link & Primary Action */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        {!hideChrome && (<div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBack}
@@ -219,7 +221,7 @@ export function TimelineView({
               <span>Adicionar acontecimento</span>
             </button>
           )}
-        </div>
+        </div>)}
 
         {/* Header */}
         <div className="mt-8 border-b border-[#D49651]/20 pb-8">

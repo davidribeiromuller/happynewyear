@@ -15,7 +15,8 @@ import {
   updateGalleryOrder,
   type GalleryItemRow,
 } from '../../../lib/giftRepository';
-import { resolveStoragePublicUrl } from '../../../lib/supabaseStorage';
+import { resolveStoragePublicUrl, type UploadedStorageFile } from '../../../lib/supabaseStorage';
+import type { UploadKind } from '../../../lib/supabaseHelpers';
 import { AdminConfirmModal } from '../AdminConfirmModal';
 import { AdminMediaUploader } from '../AdminMediaUploader';
 
@@ -32,11 +33,15 @@ export function GalleryManager({ items, onRefresh, onNotify }: GalleryManagerPro
   const [deleting, setDeleting] = useState(false);
 
   const handleBulkUpload = async (
-    files: Array<{ path: string; kind: 'image' | 'video' | 'audio' }>
+    files: UploadedStorageFile[]
   ) => {
     try {
       let order = items.length;
-      for (const f of files) {
+      const mediaFiles = files.filter((f) => f.kind === 'image' || f.kind === 'video');
+      if (mediaFiles.length !== files.length) {
+        onNotify('A galeria aceita somente imagens e vídeos. Outros arquivos podem ser anexados na biblioteca.', true);
+      }
+      for (const f of mediaFiles) {
         await saveGalleryItem({
           title: '',
           description: '',
@@ -50,13 +55,17 @@ export function GalleryManager({ items, onRefresh, onNotify }: GalleryManagerPro
         });
       }
       await onRefresh();
-      onNotify(`${files.length} arquivo(s) adicionado(s) à galeria.`);
+      onNotify(`${mediaFiles.length} arquivo(s) adicionado(s) à galeria.`);
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Erro ao salvar na galeria.', true);
     }
   };
 
-  const handleAddExternal = async (url: string, kind: 'image' | 'video' | 'audio') => {
+  const handleAddExternal = async (url: string, kind: UploadKind) => {
+    if (kind !== 'image' && kind !== 'video') {
+      onNotify('A galeria aceita somente imagens e vídeos. Use a biblioteca para outros arquivos.', true);
+      return;
+    }
     try {
       await saveGalleryItem({
         title: '',
@@ -151,6 +160,7 @@ export function GalleryManager({ items, onRefresh, onNotify }: GalleryManagerPro
         <AdminMediaUploader
           bucket="gallery"
           folder="highlights"
+          allowedKinds={['image', 'video']}
           multiple
           label="Upload múltiplo (fotos / vídeos)"
           onUploaded={(files) => void handleBulkUpload(files)}

@@ -129,15 +129,19 @@ CREATE TABLE IF NOT EXISTS public.site_content (
 -- 3.6 gifts_2027
 CREATE TABLE IF NOT EXISTS public.gifts_2027 (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  number_position INTEGER NOT NULL UNIQUE CHECK (number_position BETWEEN 0 AND 3),
-  digit TEXT NOT NULL CHECK (digit IN ('2', '0', '7')),
+  number_position INTEGER NOT NULL UNIQUE,
+  digit TEXT NOT NULL,
   label TEXT NOT NULL DEFAULT '',
   gift_type TEXT NOT NULL DEFAULT 'Mensagem' CHECK (gift_type IN ('Promessa', 'Desejo', 'Experiência', 'Mensagem')),
   title TEXT NOT NULL DEFAULT '',
   message TEXT NOT NULL DEFAULT '',
   display_order INTEGER NOT NULL DEFAULT 0,
+  is_published BOOLEAN NOT NULL DEFAULT true,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now())
 );
+
+-- Compatibilidade com bancos criados antes da publicação individual das mensagens.
+ALTER TABLE public.gifts_2027 ADD COLUMN IF NOT EXISTS is_published BOOLEAN NOT NULL DEFAULT true;
 
 -- 3.7 site_settings (NUNCA armazenar segredos ou credenciais aqui)
 CREATE TABLE IF NOT EXISTS public.site_settings (
@@ -322,7 +326,7 @@ CREATE POLICY "site_content_admin_delete" ON public.site_content
 DROP POLICY IF EXISTS "gifts_public_read" ON public.gifts_2027;
 CREATE POLICY "gifts_public_read" ON public.gifts_2027
   FOR SELECT TO anon, authenticated
-  USING (true);
+  USING (is_published = true OR public.is_admin());
 
 DROP POLICY IF EXISTS "gifts_admin_insert" ON public.gifts_2027;
 CREATE POLICY "gifts_admin_insert" ON public.gifts_2027
@@ -536,9 +540,241 @@ ON CONFLICT (content_key) DO NOTHING;
 INSERT INTO public.site_settings (setting_key, setting_value)
 VALUES
   ('experience_name', 'Happy New Year 2027'),
-  ('published_url', ''),
+  ('music_youtube_id', '6HvJnBpplPc'),
+  ('final_music_youtube_id', 'Sj8Tug54Hts'),
   ('music_title', ''),
   ('music_artist', ''),
   ('music_cover_path', ''),
   ('music_audio_path', '')
 ON CONFLICT (setting_key) DO NOTHING;
+
+-- Permitir mensagens נוספות de 2027 além das quatro números iniciais.
+ALTER TABLE public.gifts_2027 DROP CONSTRAINT IF EXISTS gifts_2027_number_position_check;
+ALTER TABLE public.gifts_2027 DROP CONSTRAINT IF EXISTS gifts_2027_digit_check;
+
+-- -----------------------------------------------------------------------------
+-- 8. BIBLIOTECA DE ARQUIVOS E ANEXOS REUTILIZÁVEIS
+-- Execute este bloco depois das seções anteriores (ou use-o como migration).
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.media_files (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  bucket TEXT NOT NULL CHECK (bucket IN ('memories', 'projects', 'gallery', 'decorations', 'library')),
+  storage_path TEXT NOT NULL,
+  original_name TEXT NOT NULL DEFAULT '',
+  display_name TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT 'Outros',
+  description TEXT NOT NULL DEFAULT '',
+  caption TEXT NOT NULL DEFAULT '',
+  mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+  file_ext TEXT NOT NULL DEFAULT 'bin',
+  size_bytes BIGINT NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+  kind TEXT NOT NULL DEFAULT 'file' CHECK (kind IN ('image', 'video', 'audio', 'document', 'file')),
+  display_order INTEGER NOT NULL DEFAULT 0,
+  is_published BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
+  UNIQUE (bucket, storage_path)
+);
+
+CREATE INDEX IF NOT EXISTS idx_media_files_category_order
+  ON public.media_files (category, display_order, created_at);
+
+CREATE TABLE IF NOT EXISTS public.content_attachments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_type TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  file_id UUID NOT NULL REFERENCES public.media_files(id) ON DELETE CASCADE,
+  caption TEXT NOT NULL DEFAULT '',
+  display_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT timezone('utc', now()),
+  UNIQUE (target_type, target_id, file_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_content_attachments_target
+  ON public.content_attachments (target_type, target_id, display_order);
+CREATE INDEX IF NOT EXISTS idx_content_attachments_file
+  ON public.content_attachments (file_id);
+
+DROP TRIGGER IF EXISTS trg_media_files_updated ON public.media_files;
+CREATE TRIGGER trg_media_files_updated
+  BEFORE UPDATE ON public.media_files
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.media_files ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.content_attachments ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON public.media_files, public.content_attachments FROM anon, authenticated;
+GRANT SELECT ON public.media_files, public.content_attachments TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.media_files, public.content_attachments TO authenticated;
+
+-- A publication check for a reusable file must consider its destination, not
+-- just the file flag. These definer functions avoid RLS recursion between the
+-- media_files and content_attachments policies while exposing only booleans.
+CREATE OR REPLACE FUNCTION public.attachment_target_is_visible(
+  attachment_target_type TEXT,
+  attachment_target_id TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT CASE attachment_target_type
+    WHEN 'timeline' THEN EXISTS (
+      SELECT 1 FROM public.timeline_memories t
+      WHERE t.id::text = attachment_target_id AND t.is_published = true
+    )
+    WHEN 'gallery' THEN EXISTS (
+      SELECT 1 FROM public.gallery_items g
+      WHERE g.id::text = attachment_target_id AND g.is_published = true
+    )
+    WHEN 'gift' THEN EXISTS (
+      SELECT 1 FROM public.gifts_2027 g
+      WHERE g.id::text = attachment_target_id AND g.is_published = true
+    )
+    WHEN 'project' THEN EXISTS (
+      SELECT 1 FROM public.projects p
+      WHERE (p.slug = attachment_target_id OR p.id::text = attachment_target_id)
+        AND p.is_published = true
+    )
+    WHEN 'project_stage' THEN EXISTS (
+      SELECT 1 FROM public.project_stages s
+      JOIN public.projects p ON p.id = s.project_id
+      WHERE s.id::text = attachment_target_id AND p.is_published = true
+    )
+    WHEN 'chapter' THEN (
+      attachment_target_id IN ('opening', 'memories', 'wrapped', 'gifts', 'final')
+      AND COALESCE((
+        SELECT s.setting_value FROM public.site_settings s
+        WHERE s.setting_key = 'presentation_published'
+      ), 'true') <> 'false'
+    )
+    WHEN 'opening_letter' THEN COALESCE((
+      SELECT s.setting_value FROM public.site_settings s
+      WHERE s.setting_key = 'presentation_published'
+    ), 'true') <> 'false'
+    WHEN 'final_letter' THEN COALESCE((
+      SELECT s.setting_value FROM public.site_settings s
+      WHERE s.setting_key = 'presentation_published'
+    ), 'true') <> 'false'
+    WHEN 'memories' THEN COALESCE((
+      SELECT s.setting_value FROM public.site_settings s
+      WHERE s.setting_key = 'presentation_published'
+    ), 'true') <> 'false'
+    WHEN 'wrapped' THEN COALESCE((
+      SELECT s.setting_value FROM public.site_settings s
+      WHERE s.setting_key = 'presentation_published'
+    ), 'true') <> 'false'
+    ELSE false
+  END;
+$$;
+
+REVOKE ALL ON FUNCTION public.attachment_target_is_visible(TEXT, TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.attachment_target_is_visible(TEXT, TEXT) TO anon, authenticated;
+
+CREATE OR REPLACE FUNCTION public.media_file_is_public(media_file_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE((
+    SELECT f.is_published AND EXISTS (
+      SELECT 1 FROM public.content_attachments ca
+      WHERE ca.file_id = f.id
+        AND public.attachment_target_is_visible(ca.target_type, ca.target_id)
+    )
+    FROM public.media_files f
+    WHERE f.id = media_file_id
+  ), false);
+$$;
+
+REVOKE ALL ON FUNCTION public.media_file_is_public(UUID) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.media_file_is_public(UUID) TO anon, authenticated;
+
+DROP POLICY IF EXISTS "media_files_public_read" ON public.media_files;
+CREATE POLICY "media_files_public_read" ON public.media_files
+  FOR SELECT TO anon, authenticated
+  USING (public.is_admin() OR public.media_file_is_public(id));
+
+DROP POLICY IF EXISTS "media_files_admin_insert" ON public.media_files;
+CREATE POLICY "media_files_admin_insert" ON public.media_files
+  FOR INSERT TO authenticated WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "media_files_admin_update" ON public.media_files;
+CREATE POLICY "media_files_admin_update" ON public.media_files
+  FOR UPDATE TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "media_files_admin_delete" ON public.media_files;
+CREATE POLICY "media_files_admin_delete" ON public.media_files
+  FOR DELETE TO authenticated USING (public.is_admin());
+
+DROP POLICY IF EXISTS "content_attachments_public_read" ON public.content_attachments;
+CREATE POLICY "content_attachments_public_read" ON public.content_attachments
+  FOR SELECT TO anon, authenticated
+  USING (
+    public.is_admin()
+    OR (
+      public.media_file_is_public(file_id)
+      AND public.attachment_target_is_visible(target_type, target_id)
+    )
+  );
+
+DROP POLICY IF EXISTS "content_attachments_admin_insert" ON public.content_attachments;
+CREATE POLICY "content_attachments_admin_insert" ON public.content_attachments
+  FOR INSERT TO authenticated WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "content_attachments_admin_update" ON public.content_attachments;
+CREATE POLICY "content_attachments_admin_update" ON public.content_attachments
+  FOR UPDATE TO authenticated USING (public.is_admin()) WITH CHECK (public.is_admin());
+DROP POLICY IF EXISTS "content_attachments_admin_delete" ON public.content_attachments;
+CREATE POLICY "content_attachments_admin_delete" ON public.content_attachments
+  FOR DELETE TO authenticated USING (public.is_admin());
+
+-- O bucket de biblioteca é público para que a apresentação possa abrir os
+-- arquivos; metadados e vínculos continuam protegidos pelas políticas acima.
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('library', 'library', true)
+ON CONFLICT (id) DO UPDATE SET public = EXCLUDED.public;
+
+DROP POLICY IF EXISTS "storage_public_read_buckets" ON storage.objects;
+CREATE POLICY "storage_public_read_buckets" ON storage.objects
+  FOR SELECT TO anon, authenticated
+  USING (bucket_id IN ('memories', 'projects', 'gallery', 'decorations', 'library'));
+DROP POLICY IF EXISTS "storage_admin_insert_buckets" ON storage.objects;
+CREATE POLICY "storage_admin_insert_buckets" ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_admin() AND bucket_id IN ('memories', 'projects', 'gallery', 'decorations', 'library'));
+DROP POLICY IF EXISTS "storage_admin_update_buckets" ON storage.objects;
+CREATE POLICY "storage_admin_update_buckets" ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (public.is_admin() AND bucket_id IN ('memories', 'projects', 'gallery', 'decorations', 'library'))
+  WITH CHECK (public.is_admin() AND bucket_id IN ('memories', 'projects', 'gallery', 'decorations', 'library'));
+DROP POLICY IF EXISTS "storage_admin_delete_buckets" ON storage.objects;
+CREATE POLICY "storage_admin_delete_buckets" ON storage.objects
+  FOR DELETE TO authenticated
+  USING (public.is_admin() AND bucket_id IN ('memories', 'projects', 'gallery', 'decorations', 'library'));
+
+DO $$
+DECLARE
+  t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['media_files', 'content_attachments']
+  LOOP
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_publication_tables
+      WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = t
+    ) THEN
+      EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I', t);
+    END IF;
+  END LOOP;
+END $$;
+
+INSERT INTO public.site_settings (setting_key, setting_value)
+VALUES
+  ('chapter_order', '["opening","memories","wrapped","gifts","final"]'),
+  ('presentation_published', 'true')
+ON CONFLICT (setting_key) DO NOTHING;
+
+-- Recarregar o cache da API após as novas tabelas e policies.
+NOTIFY pgrst, 'reload schema';

@@ -5,6 +5,7 @@ import { AppSection, GiftDigit } from '../types/memory';
 interface Gifts2027ViewProps {
   gifts: GiftDigit[];
   canEdit?: boolean;
+  hideChrome?: boolean;
   onUpdateGift?: (id: string, patch: Partial<GiftDigit>) => void;
   onNavigate: (section: AppSection) => void;
 }
@@ -19,6 +20,7 @@ const GIFT_TYPES: GiftDigit['type'][] = [
 export function Gifts2027View({
   gifts,
   canEdit = false,
+  hideChrome = false,
   onUpdateGift,
   onNavigate,
 }: Gifts2027ViewProps) {
@@ -234,14 +236,14 @@ export function Gifts2027View({
               : 'Revelar todos os números'}
           </button>
 
-          <button
+          {!hideChrome && (<button
             type="button"
             onClick={() => onNavigate('final-letter')}
             className="flex min-h-[48px] items-center gap-2 rounded-full bg-[#D49651] px-7 py-2.5 text-sm font-semibold text-[#201B0D] transition-colors hover:bg-[#F2CB91]"
           >
             <span>Ler carta final</span>
             <ArrowRight className="h-4 w-4" />
-          </button>
+          </button>)}
         </div>
       </div>
     </section>
