@@ -15,6 +15,7 @@ import { MediaInput } from './MediaInput';
 interface GalleryViewProps {
   items: GalleryItem[];
   canEdit?: boolean;
+  hideChrome?: boolean;
   adminToken?: string | null;
   onChange?: (items: GalleryItem[]) => void;
   onBack: () => void;
@@ -23,6 +24,7 @@ interface GalleryViewProps {
 export function GalleryView({
   items,
   canEdit = false,
+  hideChrome = false,
   adminToken = null,
   onChange,
   onBack,
@@ -97,7 +99,7 @@ export function GalleryView({
           item.id === editingItem.id
             ? {
                 ...item,
-                kind: pendingMedia.kind,
+                kind: pendingMedia.kind === 'video' ? 'video' : 'image',
                 src: pendingMedia.src,
                 title: title.trim() || 'Registro especial',
                 caption: caption.trim(),
@@ -111,7 +113,7 @@ export function GalleryView({
     } else {
       const next: GalleryItem = {
         id: generateId('gal'),
-        kind: pendingMedia.kind,
+        kind: pendingMedia.kind === 'video' ? 'video' : 'image',
         src: pendingMedia.src,
         title: title.trim() || 'Registro especial',
         caption: caption.trim(),
@@ -144,7 +146,7 @@ export function GalleryView({
   return (
     <section className="min-h-[calc(100vh-3.5rem)] w-full bg-gradient-to-b from-[#201B0D] via-[#2C2412] to-[#201B0D] pb-28 text-[#FCF8EF] md:pb-20">
       <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6 sm:pt-12">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        {!hideChrome && (<div className="flex flex-wrap items-center justify-between gap-4">
           <button
             type="button"
             onClick={onBack}
@@ -164,7 +166,7 @@ export function GalleryView({
               <span>Adicionar foto ou vídeo</span>
             </button>
           )}
-        </div>
+        </div>)}
 
         <div className="mt-8 border-b border-[#D49651]/20 pb-8">
           <p className="font-mono text-xs uppercase tracking-[0.22em] text-[#D49651]">

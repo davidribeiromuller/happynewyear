@@ -6,10 +6,11 @@
 3. Copie todo o conteúdo de `supabase/schema.sql` e clique em **Run**.
 
 O script cria:
-- As 7 tabelas (`timeline_memories`, `projects`, `project_stages`, `gallery_items`, `site_content`, `gifts_2027`, `site_settings`).
+- As 9 tabelas (`timeline_memories`, `projects`, `project_stages`, `gallery_items`, `site_content`, `gifts_2027`, `site_settings`, `media_files`, `content_attachments`).
 - A função segura `public.is_admin()` baseada exclusivamente em `app_metadata.role = 'admin'`.
 - Row Level Security (RLS) ativado em todas as tabelas (visitantes só leem conteúdos publicados; somente o administrador altera dados).
-- Os 4 buckets de Storage (`memories`, `projects`, `gallery`, `decorations`) com leitura pública e escrita restrita ao administrador.
+- Os 5 buckets de Storage (`memories`, `projects`, `gallery`, `decorations`, `library`) com leitura pública e escrita restrita ao administrador.
+- A biblioteca reutilizável e seus anexos, com políticas que só expõem metadados e vínculos quando o destino está publicado.
 - Sincronização em tempo real (`supabase_realtime`).
 - Registros iniciais neutros (`frozen`, `thomas-birthday`, etapas vazias, números `2 0 2 7`, textos iniciais e chaves de configuração).
 

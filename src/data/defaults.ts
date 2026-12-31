@@ -22,11 +22,14 @@ export const MEMORY_CATEGORIES = [
   'Registro diário',
 ] as const;
 
+const baseUrl = import.meta.env?.BASE_URL || './';
+const assetBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+
 export const ASSET_BACKGROUNDS = {
-  vintagePaper: '/src/assets/images/opening_vintage_paper_1798688477256.jpg',
-  ancientTree: '/src/assets/images/memories_ancient_tree_1798688477883.jpg',
-  frozenBg: '/src/assets/images/frozen_atmospheric_bg_1798688477621.jpg',
-  thomasBg: '/src/assets/images/thomas_celebration_bg_1798688477589.jpg',
+  vintagePaper: `${assetBase}src/assets/images/opening_vintage_paper_1798688477256.jpg`,
+  ancientTree: `${assetBase}src/assets/images/memories_ancient_tree_1798688477883.jpg`,
+  frozenBg: `${assetBase}src/assets/images/frozen_atmospheric_bg_1798688477621.jpg`,
+  thomasBg: `${assetBase}src/assets/images/thomas_celebration_bg_1798688477589.jpg`,
 } as const;
 
 function createFrozenPhases(): ProjectPhase[] {
@@ -68,7 +71,6 @@ export function createDefaultGiftData(): GiftData {
       letterBody:
         'Before you open this, I just want to remind you how much you mean to me and how grateful I am for you. I put this together with so much love.',
       letterSignature: '',
-      publishedUrl: '',
     },
     timeline: [],
     frozen: {
@@ -77,6 +79,7 @@ export function createDefaultGiftData(): GiftData {
       subtitle: 'Retrospectiva do aplicativo Frozen — da primeira ideia à forma final.',
       specialMessage: '',
       phases: createFrozenPhases(),
+      published: true,
     },
     thomas: {
       id: 'thomas',
@@ -84,6 +87,7 @@ export function createDefaultGiftData(): GiftData {
       subtitle: 'Retrospectiva do aplicativo criado para o aniversário do Thomas.',
       specialMessage: '',
       phases: createThomasPhases(),
+      published: true,
     },
     gallery: [],
     wrapped: {
@@ -144,6 +148,13 @@ export function createDefaultGiftData(): GiftData {
       artist: '',
       coverSrc: '',
       audioSrc: '',
+      youtubeMainId: '6HvJnBpplPc',
+      youtubeFinalId: 'Sj8Tug54Hts',
+    },
+    attachments: [],
+    presentation: {
+      chapterOrder: ['opening', 'memories', 'wrapped', 'gifts', 'final'],
+      published: true,
     },
   };
 }

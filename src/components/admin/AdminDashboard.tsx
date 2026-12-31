@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import {
   CalendarClock,
   ExternalLink,
+  FolderOpen,
   Gift,
   Images,
   LayoutDashboard,
@@ -24,6 +25,7 @@ import {
   SettingsManager,
   WrappedManager,
 } from './sections/ContentManagers';
+import { FileLibraryManager } from './sections/FileLibraryManager';
 import { GalleryManager } from './sections/GalleryManager';
 import { ProjectManager } from './sections/ProjectManager';
 import { TimelineManager } from './sections/TimelineManager';
@@ -34,6 +36,7 @@ type AdminTab =
   | 'frozen'
   | 'thomas'
   | 'gallery'
+  | 'files'
   | 'letters'
   | 'wrapped'
   | 'gifts'
@@ -49,6 +52,7 @@ const NAV_ITEMS: Array<{
   { id: 'frozen', label: 'Projeto Frozen', icon: Snowflake },
   { id: 'thomas', label: 'Aniversário do Thomas', icon: Star },
   { id: 'gallery', label: 'Galeria', icon: Images },
+  { id: 'files', label: 'Biblioteca de arquivos', icon: FolderOpen },
   { id: 'letters', label: 'Cartas e mensagens', icon: MailOpen },
   { id: 'wrapped', label: 'Wrapped 2026', icon: Sparkles },
   { id: 'gifts', label: 'Presentes 2027', icon: Gift },
@@ -239,6 +243,14 @@ export function AdminDashboard({
         return (
           <GalleryManager
             items={snapshot.gallery}
+            onRefresh={refresh}
+            onNotify={notify}
+          />
+        );
+      case 'files':
+        return (
+          <FileLibraryManager
+            snapshot={snapshot}
             onRefresh={refresh}
             onNotify={notify}
           />

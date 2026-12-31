@@ -18,6 +18,7 @@ import {
   type TimelineMemoryRow,
 } from '../../../lib/giftRepository';
 import { removeStorageFileIfOwned, resolveStoragePublicUrl } from '../../../lib/supabaseStorage';
+import type { StorageBucket } from '../../../lib/supabaseHelpers';
 import type { MemoryFormat } from '../../../types/memory';
 import { generateId } from '../../../utils/logic';
 import { AdminConfirmModal } from '../AdminConfirmModal';
@@ -90,9 +91,17 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
       return;
     }
 
+    const originalMedia = items.find((item) => item.id === editing.id)?.media ?? [];
     setSaving(true);
     try {
       await saveTimelineMemory(editing);
+      const retainedReferences = new Set(editing.media.map((item) => item.path || item.src));
+      for (const previous of originalMedia) {
+        const reference = previous.path || previous.src;
+        if (reference && !retainedReferences.has(reference)) {
+          await removeStorageFileIfOwned(reference, (previous.bucket as StorageBucket | undefined) || 'memories');
+        }
+      }
       setEditing(null);
       await onRefresh();
       onNotify('Lembrança salva no Supabase.');
@@ -145,12 +154,9 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
     }
   };
 
-  const removeMediaItem = async (mediaId: string) => {
+  const removeMediaItem = (mediaId: string) => {
     if (!editing) return;
-    const target = editing.media.find((m) => m.id === mediaId);
-    if (target?.path) {
-      await removeStorageFileIfOwned(target.path, 'memories');
-    }
+    // The original object is removed only after a successful save below.
     setEditing({
       ...editing,
       media: editing.media.filter((m) => m.id !== mediaId),
@@ -281,6 +287,7 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
             <AdminMediaUploader
               bucket="memories"
               folder="timeline"
+              allowedKinds={['image', 'video']}
               multiple
               label="Enviar fotos ou vídeos"
               onUploaded={(files) => {
@@ -290,7 +297,7 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
                         ...prev,
                         media: [
                           ...prev.media,
-                          ...files.map((f) => ({
+                          ...files.filter((f) => f.kind === 'image' || f.kind === 'video').map((f) => ({
                             id: generateId('tl-m'),
                             kind: f.kind === 'video' ? ('video' as const) : ('image' as const),
                             src: f.publicUrl,
@@ -302,6 +309,10 @@ export function TimelineManager({ items, onRefresh, onNotify }: TimelineManagerP
                 );
               }}
               onExternalUrl={(url, kind) => {
+                if (kind !== 'image' && kind !== 'video') {
+                  onNotify('Use a Biblioteca de arquivos para anexar áudios, documentos ou outros formatos.', true);
+                  return;
+                }
                 setEditing((prev) =>
                   prev
                     ? {

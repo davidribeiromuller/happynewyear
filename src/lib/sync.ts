@@ -8,6 +8,8 @@ const WATCHED_TABLES = [
   'site_content',
   'gifts_2027',
   'site_settings',
+  'media_files',
+  'content_attachments',
 ] as const;
 
 /**

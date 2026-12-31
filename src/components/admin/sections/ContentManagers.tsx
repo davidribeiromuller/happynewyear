@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Save, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from 'lucide-react';
 import {
+  createGift2027,
+  deleteGift2027,
   saveGift2027,
   upsertSiteContentEntries,
   upsertSiteSettings,
@@ -9,6 +11,7 @@ import {
 } from '../../../lib/giftRepository';
 import { removeStorageFileIfOwned, resolveStoragePublicUrl } from '../../../lib/supabaseStorage';
 import { computeWrappedStats } from '../../../utils/logic';
+import { AdminConfirmModal } from '../AdminConfirmModal';
 import { AdminMediaUploader } from '../AdminMediaUploader';
 
 interface CommonProps {
@@ -58,6 +61,7 @@ export function LettersManager({ snapshot, onRefresh, onNotify }: CommonProps) {
   }, [snapshot.siteContent]);
 
   const handleSave = async () => {
+    const previousPhotoPath = getContentValue(snapshot, 'final_letter_photo_path');
     setSaving(true);
     try {
       await upsertSiteContentEntries([
@@ -73,6 +77,10 @@ export function LettersManager({ snapshot, onRefresh, onNotify }: CommonProps) {
         { content_key: 'final_letter_photo_path', title: 'Foto da carta final', content: finalPhotoPath },
         { content_key: 'final_letter_photo_caption', title: 'Legenda da foto da carta final', content: finalPhotoCaption },
       ]);
+      // Keep the previous object available until the database save succeeds.
+      if (previousPhotoPath && previousPhotoPath !== finalPhotoPath) {
+        await removeStorageFileIfOwned(previousPhotoPath, 'decorations');
+      }
       await onRefresh();
       onNotify('Cartas e textos de abertura salvos no Supabase.');
     } catch (err) {
@@ -82,17 +90,11 @@ export function LettersManager({ snapshot, onRefresh, onNotify }: CommonProps) {
     }
   };
 
-  const replaceFinalPhoto = async (newPath: string) => {
-    if (finalPhotoPath && finalPhotoPath !== newPath) {
-      await removeStorageFileIfOwned(finalPhotoPath, 'decorations');
-    }
+  const replaceFinalPhoto = (newPath: string) => {
     setFinalPhotoPath(newPath);
   };
 
-  const clearFinalPhoto = async () => {
-    if (finalPhotoPath) {
-      await removeStorageFileIfOwned(finalPhotoPath, 'decorations');
-    }
+  const clearFinalPhoto = () => {
     setFinalPhotoPath('');
   };
 
@@ -384,26 +386,61 @@ export function WrappedManager({ snapshot, onRefresh, onNotify }: CommonProps) {
 export function GiftsManager({ snapshot, onRefresh, onNotify }: CommonProps) {
   const [drafts, setDrafts] = useState<Gift2027Row[]>(snapshot.gifts);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Gift2027Row | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setDrafts([...snapshot.gifts].sort((a, b) => a.number_position - b.number_position));
   }, [snapshot.gifts]);
 
   const updateField = (id: string, patch: Partial<Gift2027Row>) => {
-    setDrafts((prev) => prev.map((g) => (g.id === id ? { ...g, ...patch } : g)));
+    setDrafts((prev) => prev.map((gift) => gift.id === id ? { ...gift, ...patch } : gift));
+  };
+
+  const openNew = () => {
+    const position = Math.max(-1, ...drafts.map((gift) => gift.number_position)) + 1;
+    setDrafts((current) => [
+      ...current,
+      {
+        id: `new-${Date.now()}`,
+        number_position: position,
+        digit: '✦',
+        label: 'Nova mensagem',
+        gift_type: 'Mensagem',
+        title: '',
+        message: '',
+        display_order: position,
+        is_published: true,
+        updated_at: new Date().toISOString(),
+      },
+    ]);
   };
 
   const handleSave = async (row: Gift2027Row) => {
     setSavingId(row.id);
     try {
-      await saveGift2027({
-        id: row.id,
-        gift_type: row.gift_type,
-        title: row.title,
-        message: row.message,
-      });
+      if (row.id.startsWith('new-')) {
+        await createGift2027({
+          number_position: row.number_position,
+          digit: row.digit || '✦',
+          label: row.label,
+          gift_type: row.gift_type,
+          title: row.title,
+          message: row.message,
+          display_order: row.display_order,
+          is_published: row.is_published,
+        });
+      } else {
+        await saveGift2027({
+          id: row.id,
+          gift_type: row.gift_type,
+          title: row.title,
+          message: row.message,
+          is_published: row.is_published,
+        });
+      }
       await onRefresh();
-      onNotify(`Mensagem do número ${row.digit} salva.`);
+      onNotify(row.id.startsWith('new-') ? 'Nova mensagem de 2027 criada.' : 'Mensagem de 2027 salva.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Erro ao salvar presente.', true);
     } finally {
@@ -411,113 +448,150 @@ export function GiftsManager({ snapshot, onRefresh, onNotify }: CommonProps) {
     }
   };
 
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await deleteGift2027(deleteTarget.id);
+      setDeleteTarget(null);
+      await onRefresh();
+      onNotify('Mensagem adicional removida.');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Erro ao excluir mensagem.', true);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-semibold text-white">Presentes 2027</h2>
-        <p className="text-xs text-slate-400">
-          Configure as quatro mensagens reveladas nos cartões tridimensionais 2, 0, 2 e 7.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold text-white">Presentes 2027</h2>
+          <p className="text-xs text-slate-400">
+            Edite as quatro mensagens iniciais ou crie novas promessas, desejos e recordações.
+          </p>
+        </div>
+        <button type="button" onClick={openNew} className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-amber-400">
+          <Plus className="h-4 w-4" />Nova mensagem
+        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {drafts.map((row) => (
-          <div
-            key={row.id}
-            className="space-y-3 rounded-2xl border border-white/10 bg-[#171A21] p-5"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 font-serif text-2xl text-amber-300">
-                  {row.digit}
-                </span>
-                <div>
-                  <p className="text-sm font-medium text-white">{row.label}</p>
-                  <p className="text-[11px] text-slate-400">Posição {row.number_position + 1}</p>
+        {drafts.map((row) => {
+          const isNew = row.id.startsWith('new-');
+          const canDelete = isNew || row.number_position >= 4;
+          return (
+            <div key={row.id} className="space-y-3 rounded-2xl border border-white/10 bg-[#171A21] p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 font-serif text-2xl text-amber-300">{row.digit}</span>
+                  <div>
+                    <p className="text-sm font-medium text-white">{row.label || 'Mensagem'}</p>
+                    <p className="text-[11px] text-slate-400">Posição {row.number_position + 1}{isNew ? ' · rascunho' : ''}</p>
+                  </div>
                 </div>
+                <select value={row.gift_type} onChange={(event) => updateField(row.id, { gift_type: event.target.value as Gift2027Row['gift_type'] })} className="rounded-lg border border-white/15 bg-[#0F1115] px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none">
+                  <option value="Promessa">Promessa</option>
+                  <option value="Desejo">Desejo</option>
+                  <option value="Experiência">Experiência</option>
+                  <option value="Mensagem">Mensagem</option>
+                </select>
               </div>
-              <select
-                value={row.gift_type}
-                onChange={(e) =>
-                  updateField(row.id, {
-                    gift_type: e.target.value as Gift2027Row['gift_type'],
-                  })
-                }
-                className="rounded-lg border border-white/15 bg-[#0F1115] px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none"
-              >
-                <option value="Promessa">Promessa</option>
-                <option value="Desejo">Desejo</option>
-                <option value="Experiência">Experiência</option>
-                <option value="Mensagem">Mensagem</option>
-              </select>
-            </div>
 
-            <input
-              type="text"
-              value={row.title}
-              onChange={(e) => updateField(row.id, { title: e.target.value })}
-              placeholder="Título"
-              className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-            />
-            <textarea
-              rows={4}
-              value={row.message}
-              onChange={(e) => updateField(row.id, { message: e.target.value })}
-              placeholder="Escreva a mensagem guardada para 2027..."
-              className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
-            />
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => void handleSave(row)}
-                disabled={savingId === row.id}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
-              >
-                <Save className="h-3.5 w-3.5" />
-                {savingId === row.id ? 'Salvando...' : 'Salvar número'}
-              </button>
+              <input type="text" value={row.title} onChange={(event) => updateField(row.id, { title: event.target.value })} placeholder="Título" className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none" />
+              <textarea rows={4} value={row.message} onChange={(event) => updateField(row.id, { message: event.target.value })} placeholder="Escreva a mensagem guardada para 2027..." className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none" />
+              <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+                <input type="checkbox" checked={row.is_published} onChange={(event) => updateField(row.id, { is_published: event.target.checked })} className="h-4 w-4 accent-amber-500" />
+                Visível para visitantes
+              </label>
+              <div className="flex flex-wrap justify-end gap-2">
+                {canDelete && <button type="button" onClick={() => isNew ? setDrafts((current) => current.filter((gift) => gift.id !== row.id)) : setDeleteTarget(row)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-rose-400/30 px-3 py-1.5 text-xs text-rose-300 hover:bg-rose-500/10"><Trash2 className="h-3.5 w-3.5" />Remover</button>}
+                <button type="button" onClick={() => void handleSave(row)} disabled={savingId === row.id} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
+                  <Save className="h-3.5 w-3.5" />{savingId === row.id ? 'Salvando...' : isNew ? 'Criar mensagem' : 'Salvar mensagem'}
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
+
+      <AdminConfirmModal
+        open={Boolean(deleteTarget)}
+        title="Excluir mensagem adicional"
+        description={`Deseja excluir "${deleteTarget?.title || 'mensagem sem título'}"? As quatro mensagens iniciais serão preservadas.`}
+        busy={deleting}
+        onConfirm={() => void handleDelete()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }
 
 // -----------------------------------------------------------------------------
-// 4. Música e configurações (NUNCA armazena segredos)
+// 4. Música ambiente e configurações (NUNCA armazena segredos)
 // -----------------------------------------------------------------------------
 export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) {
   const [experienceName, setExperienceName] = useState(getSettingValue(snapshot, 'experience_name', 'Happy New Year 2027'));
-  const [publishedUrl, setPublishedUrl] = useState(getSettingValue(snapshot, 'published_url'));
+  const [youtubeMainId, setYoutubeMainId] = useState(getSettingValue(snapshot, 'music_youtube_id', '6HvJnBpplPc'));
+  const [youtubeFinalId, setYoutubeFinalId] = useState(getSettingValue(snapshot, 'final_music_youtube_id', 'Sj8Tug54Hts'));
   const [musicTitle, setMusicTitle] = useState(getSettingValue(snapshot, 'music_title'));
   const [musicArtist, setMusicArtist] = useState(getSettingValue(snapshot, 'music_artist'));
   const [musicCoverPath, setMusicCoverPath] = useState(getSettingValue(snapshot, 'music_cover_path'));
   const [musicAudioPath, setMusicAudioPath] = useState(getSettingValue(snapshot, 'music_audio_path'));
+  const [chapterOrder, setChapterOrder] = useState(snapshot.giftData.presentation.chapterOrder);
+  const [presentationPublished, setPresentationPublished] = useState(snapshot.giftData.presentation.published);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setExperienceName(getSettingValue(snapshot, 'experience_name', 'Happy New Year 2027'));
-    setPublishedUrl(getSettingValue(snapshot, 'published_url'));
+    setYoutubeMainId(getSettingValue(snapshot, 'music_youtube_id', '6HvJnBpplPc'));
+    setYoutubeFinalId(getSettingValue(snapshot, 'final_music_youtube_id', 'Sj8Tug54Hts'));
     setMusicTitle(getSettingValue(snapshot, 'music_title'));
     setMusicArtist(getSettingValue(snapshot, 'music_artist'));
     setMusicCoverPath(getSettingValue(snapshot, 'music_cover_path'));
     setMusicAudioPath(getSettingValue(snapshot, 'music_audio_path'));
   }, [snapshot.siteSettings]);
 
+  useEffect(() => {
+    setChapterOrder(snapshot.giftData.presentation.chapterOrder);
+    setPresentationPublished(snapshot.giftData.presentation.published);
+  }, [snapshot.giftData.presentation]);
+
+  const moveChapter = (index: number, delta: number) => {
+    const destination = index + delta;
+    if (destination < 0 || destination >= chapterOrder.length) return;
+    const next = [...chapterOrder];
+    const [moved] = next.splice(index, 1);
+    next.splice(destination, 0, moved);
+    setChapterOrder(next);
+  };
+
   const handleSave = async () => {
+    const previousAudioPath = getSettingValue(snapshot, 'music_audio_path');
+    const previousCoverPath = getSettingValue(snapshot, 'music_cover_path');
     setSaving(true);
     try {
       await upsertSiteSettings([
         { setting_key: 'experience_name', setting_value: experienceName },
-        { setting_key: 'published_url', setting_value: publishedUrl.trim() },
+        { setting_key: 'music_youtube_id', setting_value: youtubeMainId.trim() },
+        { setting_key: 'final_music_youtube_id', setting_value: youtubeFinalId.trim() },
         { setting_key: 'music_title', setting_value: musicTitle },
         { setting_key: 'music_artist', setting_value: musicArtist },
         { setting_key: 'music_cover_path', setting_value: musicCoverPath },
         { setting_key: 'music_audio_path', setting_value: musicAudioPath },
+        { setting_key: 'chapter_order', setting_value: JSON.stringify(chapterOrder) },
+        { setting_key: 'presentation_published', setting_value: String(presentationPublished) },
       ]);
+      // Storage cleanup is deliberately deferred until the settings are saved.
+      if (previousAudioPath && previousAudioPath !== musicAudioPath) {
+        await removeStorageFileIfOwned(previousAudioPath, 'decorations');
+      }
+      if (previousCoverPath && previousCoverPath !== musicCoverPath) {
+        await removeStorageFileIfOwned(previousCoverPath, 'decorations');
+      }
       await onRefresh();
-      onNotify('Configurações e música salvas no Supabase.');
+      onNotify('Músicas e configurações salvas no Supabase.');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Erro ao salvar configurações.', true);
     } finally {
@@ -525,14 +599,9 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
     }
   };
 
-  const replaceAsset = async (
-    oldPath: string,
-    newPath: string,
-    setter: (val: string) => void
-  ) => {
-    if (oldPath && oldPath !== newPath) {
-      await removeStorageFileIfOwned(oldPath, 'decorations');
-    }
+  const replaceAsset = (newPath: string, setter: (val: string) => void) => {
+    // Uploads only update the draft. handleSave removes replaced objects after
+    // a successful upsert, so a failed save cannot delete the active file.
     setter(newPath);
   };
 
@@ -542,7 +611,7 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
         <div>
           <h2 className="text-xl font-semibold text-white">Música e configurações</h2>
           <p className="text-xs text-slate-400">
-            Defina o endereço público do QR Code e a trilha sonora. Nunca armazene senhas
+            Defina as trilhas da apresentação e os textos gerais. Nunca armazene senhas
             ou chaves nesta seção.
           </p>
         </div>
@@ -558,34 +627,104 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
       </div>
 
       <div className="space-y-4 rounded-2xl border border-white/10 bg-[#171A21] p-5">
-        <h3 className="text-sm font-semibold text-white">Identidade pública e QR Code</h3>
+        <h3 className="text-sm font-semibold text-white">Identidade da apresentação</h3>
+        <div>
+          <label className="mb-1 block text-xs text-slate-300">Nome da experiência</label>
+          <input
+            type="text"
+            value={experienceName}
+            onChange={(e) => setExperienceName(e.target.value)}
+            className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
+          />
+        </div>
+      </div>
+
+      <div className="space-y-4 rounded-2xl border border-white/10 bg-[#171A21] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-white">Ordem da apresentação</h3>
+            <p className="mt-1 text-xs text-slate-400">Reordene os capítulos sem editar código. O envelope inicial permanece como abertura.</p>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={presentationPublished}
+              onChange={(event) => setPresentationPublished(event.target.checked)}
+              className="h-4 w-4 accent-amber-500"
+            />
+            Apresentação publicada
+          </label>
+        </div>
+        <div className="space-y-2">
+          {chapterOrder.map((chapterId, index) => {
+            const labels: Record<string, string> = {
+              opening: 'A carta inicial',
+              memories: 'Lembranças',
+              wrapped: 'Retrospectiva de 2026',
+              gifts: 'Presentes e expectativas de 2027',
+              final: 'A carta final',
+            };
+            return (
+              <div key={chapterId} className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0F1115] px-3 py-2">
+                <span className="font-mono text-xs text-amber-300">{index + 1}</span>
+                <span className="min-w-0 flex-1 text-xs text-slate-200">Capítulo {index + 1} · {labels[chapterId] ?? chapterId}</span>
+                <button type="button" onClick={() => moveChapter(index, -1)} disabled={index === 0} aria-label="Subir capítulo" className="rounded p-1.5 text-slate-400 hover:bg-white/10 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+                <button type="button" onClick={() => moveChapter(index, 1)} disabled={index === chapterOrder.length - 1} aria-label="Descer capítulo" className="rounded p-1.5 text-slate-400 hover:bg-white/10 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-4 rounded-2xl border border-white/10 bg-[#171A21] p-5">
+        <div>
+          <h3 className="text-sm font-semibold text-white">Trilha de fundo (YouTube)</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Cole o link do YouTube ou apenas o ID do vídeo. A música da carta final substitui
+            automaticamente a trilha ao chegar no último capítulo. O visitante controla reprodução e volume.
+          </p>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs text-slate-300">Nome da experiência</label>
+            <label className="mb-1 block text-xs text-slate-300">
+              Música de fundo (antes da carta final)
+            </label>
             <input
               type="text"
-              value={experienceName}
-              onChange={(e) => setExperienceName(e.target.value)}
+              value={youtubeMainId}
+              onChange={(e) => setYoutubeMainId(e.target.value)}
+              placeholder="https://youtu.be/... ou ID do vídeo"
               className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
             />
+            <p className="mt-1 font-mono text-[10px] text-slate-500">
+              Atual: {youtubeMainId || 'nenhuma'}
+            </p>
           </div>
           <div>
             <label className="mb-1 block text-xs text-slate-300">
-              Endereço publicado (GitHub Pages) para o QR Code
+              Música da carta final
             </label>
             <input
-              type="url"
-              value={publishedUrl}
-              onChange={(e) => setPublishedUrl(e.target.value)}
-              placeholder="https://SEU-USUARIO.github.io/SEU-REPOSITORIO/"
+              type="text"
+              value={youtubeFinalId}
+              onChange={(e) => setYoutubeFinalId(e.target.value)}
+              placeholder="https://youtu.be/... ou ID do vídeo"
               className="w-full rounded-lg border border-white/15 bg-[#0F1115] px-3 py-2 text-sm text-white focus:border-amber-400 focus:outline-none"
             />
+            <p className="mt-1 font-mono text-[10px] text-slate-500">
+              Atual: {youtubeFinalId || 'nenhuma'}
+            </p>
           </div>
         </div>
       </div>
 
       <div className="space-y-4 rounded-2xl border border-white/10 bg-[#171A21] p-5">
-        <h3 className="text-sm font-semibold text-white">Trilha sonora (sem autoplay)</h3>
+        <div>
+          <h3 className="text-sm font-semibold text-white">Áudio próprio (opcional)</h3>
+          <p className="mt-1 text-xs text-slate-400">
+            Se enviar um arquivo de áudio, ele substitui a trilha de fundo dos capítulos iniciais. A carta final sempre usa a música final do YouTube quando configurada.
+          </p>
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">Título da música</label>
@@ -616,9 +755,9 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
             expectedKind="audio"
             label="Enviar música"
             onUploaded={(files) => {
-              if (files[0]) void replaceAsset(musicAudioPath, files[0].path, setMusicAudioPath);
+              if (files[0]) void replaceAsset(files[0].path, setMusicAudioPath);
             }}
-            onExternalUrl={(url) => void replaceAsset(musicAudioPath, url, setMusicAudioPath)}
+            onExternalUrl={(url) => void replaceAsset(url, setMusicAudioPath)}
           />
           {musicAudioPath && (
             <div className="space-y-2 pt-2">
@@ -629,11 +768,11 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
               />
               <button
                 type="button"
-                onClick={() => void replaceAsset(musicAudioPath, '', setMusicAudioPath)}
+                onClick={() => void replaceAsset('', setMusicAudioPath)}
                 className="inline-flex items-center gap-1.5 text-xs text-rose-300 hover:text-rose-200"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Remover áudio
+                Remover áudio próprio (voltar ao YouTube)
               </button>
             </div>
           )}
@@ -648,9 +787,9 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
             expectedKind="image"
             label="Enviar capa"
             onUploaded={(files) => {
-              if (files[0]) void replaceAsset(musicCoverPath, files[0].path, setMusicCoverPath);
+              if (files[0]) void replaceAsset(files[0].path, setMusicCoverPath);
             }}
-            onExternalUrl={(url) => void replaceAsset(musicCoverPath, url, setMusicCoverPath)}
+            onExternalUrl={(url) => void replaceAsset(url, setMusicCoverPath)}
           />
           {musicCoverPath && (
             <div className="flex items-center gap-3 pt-1">
@@ -661,7 +800,7 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
               />
               <button
                 type="button"
-                onClick={() => void replaceAsset(musicCoverPath, '', setMusicCoverPath)}
+                onClick={() => void replaceAsset('', setMusicCoverPath)}
                 className="inline-flex items-center gap-1.5 text-xs text-rose-300 hover:text-rose-200"
               >
                 <Trash2 className="h-3.5 w-3.5" />

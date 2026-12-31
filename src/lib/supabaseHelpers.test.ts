@@ -7,8 +7,10 @@ import {
   isAdminRouteLocation,
   isSafePublicMediaReference,
   sanitizeStorageFolder,
+  safeContentTypeForExtension,
   validateUploadFile,
 } from './supabaseHelpers.ts';
+import { sanitizeSvgText } from './supabaseStorage.ts';
 
 test('isAdminClaim accepts only app_metadata.role === admin and rejects user_metadata spoofing', () => {
   assert.equal(isAdminClaim(null), false);
@@ -23,7 +25,7 @@ test('sanitizeStorageFolder prevents path traversal and invalid chars', () => {
   assert.equal(sanitizeStorageFolder('///'), '');
 });
 
-test('validateUploadFile allows safe media types and blocks scripts/oversized files', () => {
+test('validateUploadFile allows safe media/document types and blocks scripts/oversized files', () => {
   assert.deepEqual(validateUploadFile('image/jpeg', 1024, 'image'), {
     ok: true,
     kind: 'image',
@@ -39,10 +41,35 @@ test('validateUploadFile allows safe media types and blocks scripts/oversized fi
     kind: 'audio',
     ext: 'mp3',
   });
-  assert.equal(validateUploadFile('image/svg+xml', 500).ok, false);
+  // SVG is recognized here and must additionally pass sanitizeSvgText before upload.
+  assert.equal(validateUploadFile('image/svg+xml', 500).ok, true);
+  assert.equal(validateUploadFile('application/pdf', 1024).ok, true);
+  assert.equal(validateUploadFile('application/zip', 1024).ok, true);
   assert.equal(validateUploadFile('text/html', 100).ok, false);
   assert.equal(validateUploadFile('image/png', 25 * 1024 * 1024).ok, false);
   assert.equal(validateUploadFile('video/mp4', 1000, 'image').ok, false);
+  assert.deepEqual(validateUploadFile('application/octet-stream', 500, undefined, 'active.svg'), {
+    ok: true,
+    kind: 'image',
+    ext: 'svg',
+  });
+  assert.equal(validateUploadFile('text/plain', 100, undefined, 'active.html').ok, false);
+  assert.equal(safeContentTypeForExtension('txt'), 'text/plain');
+  assert.equal(safeContentTypeForExtension('html'), 'application/octet-stream');
+});
+
+test('upload extension lookups do not inherit object prototype properties', () => {
+  assert.equal(safeContentTypeForExtension('constructor'), 'application/octet-stream');
+  const result = validateUploadFile('application/octet-stream', 100, undefined, 'payload.constructor');
+  assert.deepEqual(result, { ok: true, kind: 'file', ext: 'constructor' });
+});
+
+test('safe SVG is accepted only after active content and remote references are removed', () => {
+  assert.ok(sanitizeSvgText('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'));
+  assert.equal(sanitizeSvgText('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), null);
+  assert.equal(sanitizeSvgText('<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.com/x.png"/></svg>'), null);
+  assert.equal(sanitizeSvgText('<svg><image href="relative.png"/></svg>'), null);
+  assert.equal(sanitizeSvgText('<svg><image srcset="relative.png"/></svg>'), null);
 });
 
 test('buildStorageObjectPath produces clean safe storage paths', () => {
