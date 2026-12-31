@@ -11,34 +11,25 @@ import {
   Menu,
   Music2,
   RefreshCw,
-  Snowflake,
-  Sparkles,
-  Star,
   X,
 } from 'lucide-react';
 import { fetchAdminSnapshot, type AdminSnapshot } from '../../lib/giftRepository';
 import { signOutAdmin } from '../../lib/supabaseAuth';
-import { computeWrappedStats } from '../../utils/logic';
 import {
   GiftsManager,
   LettersManager,
   SettingsManager,
-  WrappedManager,
 } from './sections/ContentManagers';
 import { FileLibraryManager } from './sections/FileLibraryManager';
 import { GalleryManager } from './sections/GalleryManager';
-import { ProjectManager } from './sections/ProjectManager';
 import { TimelineManager } from './sections/TimelineManager';
 
 type AdminTab =
   | 'overview'
   | 'timeline'
-  | 'frozen'
-  | 'thomas'
   | 'gallery'
   | 'files'
   | 'letters'
-  | 'wrapped'
   | 'gifts'
   | 'settings';
 
@@ -49,12 +40,9 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'overview', label: 'Visão geral', icon: LayoutDashboard },
   { id: 'timeline', label: 'Linha do tempo', icon: CalendarClock },
-  { id: 'frozen', label: 'Projeto Frozen', icon: Snowflake },
-  { id: 'thomas', label: 'Aniversário do Thomas', icon: Star },
   { id: 'gallery', label: 'Galeria', icon: Images },
   { id: 'files', label: 'Biblioteca de arquivos', icon: FolderOpen },
   { id: 'letters', label: 'Cartas e mensagens', icon: MailOpen },
-  { id: 'wrapped', label: 'Wrapped 2026', icon: Sparkles },
   { id: 'gifts', label: 'Presentes 2027', icon: Gift },
   { id: 'settings', label: 'Música e configurações', icon: Music2 },
 ];
@@ -106,17 +94,16 @@ export function AdminDashboard({
   };
 
   const renderOverview = (data: AdminSnapshot) => {
-    const stats = computeWrappedStats(data.giftData);
-    const frozenProject = data.projects.find((p) => p.slug === 'frozen');
-    const thomasProject = data.projects.find((p) => p.slug === 'thomas-birthday');
-    const frozenCount = data.stages.filter((s) => s.project_id === frozenProject?.id).length;
-    const thomasCount = data.stages.filter((s) => s.project_id === thomasProject?.id).length;
+    const photosCount = data.gallery.filter((item) => item.media_type === 'image').length +
+      data.timeline.reduce((total, entry) => total + (entry.media ?? []).filter((item) => item.kind === 'image').length, 0);
+    const videosCount = data.gallery.filter((item) => item.media_type === 'video').length +
+      data.timeline.reduce((total, entry) => total + (entry.media ?? []).filter((item) => item.kind === 'video').length, 0);
 
     const recentChanges = [
-      ...data.timeline.map((r) => ({ label: `Lembrança: ${r.title}`, at: r.updated_at })),
+      ...data.timeline.map((r) => ({ label: `Lembrança: ${r.title || 'Sem título'}`, at: r.updated_at })),
       ...data.gallery.map((r) => ({ label: `Galeria: ${r.title || 'Mídia sem título'}`, at: r.updated_at })),
-      ...data.stages.map((r) => ({ label: `Etapa: ${r.title}`, at: r.updated_at })),
       ...data.siteContent.map((r) => ({ label: `Texto: ${r.title || r.content_key}`, at: r.updated_at })),
+      ...data.files.map((r) => ({ label: `Arquivo: ${r.display_name || r.original_name}`, at: r.updated_at })),
     ]
       .filter((item) => item.at)
       .sort((a, b) => b.at.localeCompare(a.at))
@@ -134,10 +121,10 @@ export function AdminDashboard({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {[
             { label: 'Lembranças', value: data.timeline.length },
-            { label: 'Fotografias', value: stats.photosCount },
-            { label: 'Vídeos', value: stats.videosCount },
-            { label: 'Etapas Frozen', value: frozenCount },
-            { label: 'Etapas Thomas', value: thomasCount },
+            { label: 'Fotografias', value: photosCount },
+            { label: 'Vídeos', value: videosCount },
+            { label: 'Presentes', value: data.gifts.length },
+            { label: 'Arquivos', value: data.files.length },
           ].map((card) => (
             <div
               key={card.label}
@@ -203,9 +190,6 @@ export function AdminDashboard({
 
     if (!snapshot) return null;
 
-    const frozenProject = snapshot.projects.find((p) => p.slug === 'frozen');
-    const thomasProject = snapshot.projects.find((p) => p.slug === 'thomas-birthday');
-
     switch (activeTab) {
       case 'overview':
         return renderOverview(snapshot);
@@ -213,28 +197,6 @@ export function AdminDashboard({
         return (
           <TimelineManager
             items={snapshot.timeline}
-            onRefresh={refresh}
-            onNotify={notify}
-          />
-        );
-      case 'frozen':
-        return (
-          <ProjectManager
-            slug="frozen"
-            heading="Projeto Frozen"
-            project={frozenProject}
-            stages={snapshot.stages.filter((s) => s.project_id === frozenProject?.id)}
-            onRefresh={refresh}
-            onNotify={notify}
-          />
-        );
-      case 'thomas':
-        return (
-          <ProjectManager
-            slug="thomas-birthday"
-            heading="Aniversário do Thomas"
-            project={thomasProject}
-            stages={snapshot.stages.filter((s) => s.project_id === thomasProject?.id)}
             onRefresh={refresh}
             onNotify={notify}
           />
@@ -258,14 +220,6 @@ export function AdminDashboard({
       case 'letters':
         return (
           <LettersManager
-            snapshot={snapshot}
-            onRefresh={refresh}
-            onNotify={notify}
-          />
-        );
-      case 'wrapped':
-        return (
-          <WrappedManager
             snapshot={snapshot}
             onRefresh={refresh}
             onNotify={notify}

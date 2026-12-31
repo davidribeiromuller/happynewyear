@@ -21,7 +21,7 @@ export interface TimelineMemoryRow {
   id: string;
   title: string;
   description: string;
-  event_date: string;
+  event_date: string | null;
   location: string;
   category: string;
   format: MemoryFormat;
@@ -198,7 +198,7 @@ function parseChapterOrder(value: string | undefined, fallback: string[]): strin
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return fallback;
-    const allowed = new Set(['opening', 'memories', 'wrapped', 'gifts', 'final']);
+    const allowed = new Set(['opening', 'memories', 'gifts', 'final']);
     const result = parsed.filter((item): item is string => typeof item === 'string' && allowed.has(item));
     return result.length === fallback.length && new Set(result).size === result.length ? result : fallback;
   } catch {
@@ -238,9 +238,9 @@ function mapSnapshotToGiftData(
       return Boolean(stage && projectRows.some((project) => project.id === stage.project_id));
     }
     if (targetType === 'chapter') {
-      return presentationPublished && ['opening', 'memories', 'wrapped', 'gifts', 'final'].includes(targetId);
+      return presentationPublished && ['opening', 'memories', 'gifts', 'final'].includes(targetId);
     }
-    if (['opening_letter', 'final_letter', 'memories', 'wrapped'].includes(targetType)) {
+    if (['opening_letter', 'final_letter', 'memories'].includes(targetType)) {
       return presentationPublished;
     }
     return false;
@@ -263,7 +263,7 @@ function mapSnapshotToGiftData(
 
   const timeline: TimelineEntry[] = timelineRows.map((row) => ({
     id: row.id,
-    date: row.event_date,
+    date: row.event_date ?? '',
     title: row.title,
     description: row.description,
     location: row.location || undefined,
@@ -413,7 +413,7 @@ async function fetchAllTables(onlyPublished: boolean): Promise<AdminSnapshot> {
   let timelineQuery = client
     .from('timeline_memories')
     .select('*')
-    .order('event_date', { ascending: true })
+    .order('event_date', { ascending: true, nullsFirst: false })
     .order('display_order', { ascending: true });
   if (onlyPublished) timelineQuery = timelineQuery.eq('is_published', true);
 
@@ -519,7 +519,7 @@ export async function saveTimelineMemory(
   const payload = {
     title: input.title.trim(),
     description: input.description,
-    event_date: input.event_date,
+    event_date: input.event_date || null,
     location: input.location.trim(),
     category: input.category,
     format: input.format,
@@ -586,7 +586,7 @@ export async function updateTimelineOrder(
 }
 
 // -----------------------------------------------------------------------------
-// Admin CRUD: Projects & Stages (Frozen & Thomas kept strictly separate)
+// Legacy project data is preserved for backup, but is not part of the public presentation.
 // -----------------------------------------------------------------------------
 export async function updateProjectMeta(
   id: string,

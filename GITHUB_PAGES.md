@@ -22,4 +22,4 @@
 - **Painel administrativo:** `https://SEU-USUARIO.github.io/SEU-REPOSITORIO/#/admin`
 
 ## 5. Atualizar conteúdos sem republicar no GitHub
-Após publicado, qualquer alteração feita em `#/admin` (linhas do tempo, fotos, vídeos, Frozen, Thomas, galeria, biblioteca de arquivos e anexos, cartas, Wrapped, presentes 2027, ordem dos capítulos e música) é salva diretamente no Supabase e atualiza automaticamente o website público — sem precisar rodar novo deploy no GitHub.
+Após publicado, qualquer alteração feita em `#/admin` (linhas do tempo, fotos, vídeos, galeria, biblioteca de arquivos e anexos, cartas, presentes 2027, ordem dos capítulos e música) é salva diretamente no Supabase e atualiza automaticamente o website público — sem precisar rodar novo deploy no GitHub.

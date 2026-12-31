@@ -660,7 +660,6 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
             const labels: Record<string, string> = {
               opening: 'A carta inicial',
               memories: 'Lembranças',
-              wrapped: 'Retrospectiva de 2026',
               gifts: 'Presentes e expectativas de 2027',
               final: 'A carta final',
             };
@@ -677,13 +676,7 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
       </div>
 
       <div className="space-y-4 rounded-2xl border border-white/10 bg-[#171A21] p-5">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Trilha de fundo (YouTube)</h3>
-          <p className="mt-1 text-xs text-slate-400">
-            Cole o link do YouTube ou apenas o ID do vídeo. A música da carta final substitui
-            automaticamente a trilha ao chegar no último capítulo. O visitante controla reprodução e volume.
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold text-white">Trilha de fundo (YouTube)</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">
@@ -719,12 +712,7 @@ export function SettingsManager({ snapshot, onRefresh, onNotify }: CommonProps) 
       </div>
 
       <div className="space-y-4 rounded-2xl border border-white/10 bg-[#171A21] p-5">
-        <div>
-          <h3 className="text-sm font-semibold text-white">Áudio próprio (opcional)</h3>
-          <p className="mt-1 text-xs text-slate-400">
-            Se enviar um arquivo de áudio, ele substitui a trilha de fundo dos capítulos iniciais. A carta final sempre usa a música final do YouTube quando configurada.
-          </p>
-        </div>
+        <h3 className="text-sm font-semibold text-white">Áudio próprio (opcional)</h3>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs text-slate-300">Título da música</label>

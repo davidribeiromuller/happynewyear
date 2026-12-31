@@ -37,6 +37,28 @@ test('sortTimelineEntries orders chronologically then by orderIndex', () => {
   );
 });
 
+test('sortTimelineEntries keeps order-only memories after dated ones without inventing dates', () => {
+  const entries = [
+    { id: 'undated-2', date: '', title: '', description: 'Segundo', category: '', format: 'journal' as const, media: [], orderIndex: 1 },
+    { id: 'dated', date: '2026-08-10', title: 'Data real', description: '', category: '', format: 'journal' as const, media: [] },
+    { id: 'undated-1', date: '', title: '', description: 'Primeiro', category: '', format: 'journal' as const, media: [], orderIndex: 0 },
+  ];
+  const sorted = sortTimelineEntries(entries);
+  assert.deepEqual(sorted.map((entry) => entry.id), ['dated', 'undated-1', 'undated-2']);
+  assert.equal(sorted[1].date, '');
+});
+
+test('default letters preserve the supplied text and the presentation has no Wrapped chapter', () => {
+  const data = createDefaultGiftData();
+  assert.equal(data.opening.letterBody, "The war is over, isn't it?\n\nMuito obrigado por tudo esse ano, acho que não existem palavras que descrevam o quanto você adicionou depois de entrar na minha vida, desafios foram mais fáceis de se passar, sorrisos mais frequentes, talvez um soninho a mais, mas não me arrependo de nada. Espero que goste.");
+  assert.equal(data.opening.letterSignature, 'Com amor, yours.');
+  assert.equal(data.finalLetter.body, 'Foram muitos desafios, dias difíceis que muitas vezes só esperávamos acabar, mas vendo agora, tudo isso foi para nosso próprio aprendizado e construção, cada um deles mudou algo em nós, seja mentalmente ou no nosso espírito. Deus agiu de maneiras incríveis nas nossas vidas, na vida do seu tio, em situations inesperadas, até mesmo na maneira que nos conhecemos (muito obrigado 🙌🏼).');
+  assert.equal(data.finalLetter.signature, 'Espero que tenha gostado. Eu te amo, como ALL **fire*"*');
+  assert.deepEqual(data.presentation.chapterOrder, ['opening', 'memories', 'gifts', 'final']);
+  assert.equal(data.gallery.length, 7);
+  assert.ok(data.gallery.every((item) => !item.title && !item.caption && !item.handwrittenNote && !item.date));
+});
+
 test('moveTimelineEntry reorders entries sharing the same date without mutating dates', () => {
   const entries = [
     { id: 'e1', date: '2026-08-15', title: 'Primeiro', description: '', category: 'Conversa', format: 'journal' as const, media: [], orderIndex: 0 },
@@ -56,11 +78,12 @@ test('moveTimelineEntry reorders entries sharing the same date without mutating 
   );
 });
 
-test('computeWrappedStats starts at zero with default honest empty data', () => {
+test('computeWrappedStats starts with only the seven supplied gallery photos', () => {
   const data = createDefaultGiftData();
   const stats = computeWrappedStats(data);
   assert.equal(stats.memoriesCount, 0);
-  assert.equal(stats.mediaCount, 0);
+  assert.equal(stats.photosCount, 7);
+  assert.equal(stats.mediaCount, 7);
   assert.equal(stats.projectsDocumentedCount, 0);
   assert.equal(stats.giftsRevealedReadyCount, 0);
 });
@@ -76,6 +99,7 @@ test('computeWrappedStats counts real saved memories, media, projects, and gifts
     format: 'photo',
     media: [{ id: 'i1', kind: 'image', src: 'https://example.com/a.jpg' }],
   });
+  data.gallery = [];
   data.gallery.push({
     id: 'g1',
     kind: 'video',

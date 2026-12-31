@@ -9,6 +9,10 @@ export function isValidTimelineDate(dateStr: string): boolean {
 export function sortTimelineEntries(entries: TimelineEntry[]): TimelineEntry[] {
   return [...entries].sort((a, b) => {
     if (a.date !== b.date) {
+      // Dated memories stay chronological. Order-only memories follow them in
+      // the explicit order chosen by the administrator, never an invented date.
+      if (!a.date) return 1;
+      if (!b.date) return -1;
       return a.date.localeCompare(b.date);
     }
     const orderA = a.orderIndex ?? Number.MAX_SAFE_INTEGER;
@@ -157,7 +161,7 @@ export function computeWrappedStats(data: GiftData): ComputedWrappedStats {
     photosCount += 1;
   }
 
-  const monthSet = new Set(data.timeline.map((e) => getMonthKey(e.date)));
+  const monthSet = new Set(data.timeline.map((e) => getMonthKey(e.date)).filter(Boolean));
   const frozenPhasesFilled = data.frozen.phases.filter(
     (p) => p.content.trim().length > 0 || p.media.length > 0
   ).length;
