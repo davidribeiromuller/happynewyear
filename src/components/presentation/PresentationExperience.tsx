@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Download,
   FileText,
+  Heart,
   Music2,
   Sparkles,
   Wind,
@@ -18,6 +19,7 @@ import type {
 } from '../../types/memory';
 import { sortTimelineEntries } from '../../utils/logic';
 import { AmbientMusic, extractYouTubeId, type AmbientMusicHandle } from './AmbientMusic';
+import { LoveEnvelopeScene } from './LoveEnvelope';
 
 type Theme = 'paper' | 'memories' | 'gold' | 'final';
 
@@ -252,14 +254,33 @@ function ChapterHeader({ eyebrow, title, description, light = false }: { eyebrow
 function OpeningLetterChapter({ data }: { data: GiftData }) {
   const { opening } = data;
   return (
-    <main className="presentation-paper relative min-h-[100dvh] overflow-hidden px-4 pb-32 pt-20 text-[#2B2118] sm:px-6">
-      <img src={ASSET_BACKGROUNDS.vintagePaper} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-80" />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(252,248,239,0.4)_0%,rgba(43,33,24,0.2)_100%)]" />
+    <main className="love-letter-page presentation-paper relative min-h-[100dvh] overflow-x-hidden px-4 pb-32 pt-16 text-[#2B2118] sm:px-6">
+      <div className="love-letter-page-texture" aria-hidden="true" />
       <div className="relative z-10 mx-auto max-w-3xl">
-        <ChapterHeader eyebrow={chapterEyebrow(data, 'opening', 'A carta inicial')} title={opening.letterTitle || 'Happy New Year, My Love!'} light />
-        <article className="vintage-grain letter-lines mt-10 border border-[#9C7A3C]/40 bg-[#F9F3E7]/95 px-6 py-10 shadow-[0_28px_65px_-22px_rgba(43,33,24,0.4)] sm:px-12 sm:py-14">
-          <p className="whitespace-pre-wrap font-serif text-xl leading-relaxed text-[#3B2E22] sm:text-2xl">{opening.letterBody}</p>
-          {opening.letterSignature && <p className="mt-8 text-right font-serif text-2xl italic text-[#6B2737]">{opening.letterSignature}</p>}
+        <header className="text-center">
+          <p className="font-mono text-[10px] uppercase tracking-[0.28em] text-[#7D6336]">
+            {chapterEyebrow(data, 'opening', 'A carta inicial')}
+          </p>
+          <p className="love-letter-kicker mt-5">Sent With Love</p>
+          <h1 className="mt-2 font-serif text-4xl font-medium leading-tight text-[#4B352B] sm:text-5xl">
+            {opening.letterTitle || 'Happy New Year, My Love!'}
+          </h1>
+        </header>
+        <article className="love-letter-paper vintage-grain relative mt-8 border border-dashed border-[#C9B18A]/60 bg-[#FFFAF0]/95 px-6 py-10 shadow-[0_28px_65px_-22px_rgba(43,33,24,0.35)] sm:px-12 sm:py-12">
+          <div className="mb-8 flex items-center justify-between gap-4 border-b border-[#C9B18A]/35 pb-5">
+            <span className="font-serif text-lg italic text-[#7D6336] sm:text-xl">
+              {opening.headline || 'Happy New Year'}
+            </span>
+            <span className="love-letter-mini-seal" aria-hidden="true"><Heart className="h-5 w-5" fill="currentColor" /></span>
+          </div>
+          <p className="relative z-10 whitespace-pre-wrap font-serif text-xl leading-relaxed text-[#3B2E22] sm:text-2xl">
+            {opening.letterBody}
+          </p>
+          {opening.letterSignature && (
+            <p className="relative z-10 mt-8 text-right font-serif text-2xl italic text-[#6B2737]">
+              {opening.letterSignature}
+            </p>
+          )}
           <AttachmentList data={data} targetType="opening_letter" targetId="opening" additionalTargets={[{ targetType: 'chapter', targetId: 'opening' }]} title="Registros desta carta" />
         </article>
       </div>
@@ -392,29 +413,15 @@ function FinalLetterChapter({ data }: { data: GiftData }) {
   );
 }
 
-function EnvelopeScene({ data, open, onOpen }: { data: GiftData; open: boolean; onOpen: () => void }) {
+function EnvelopeScene({ data, open, onOpen, onComplete }: { data: GiftData; open: boolean; onOpen: () => void; onComplete: () => void }) {
   return (
-    <main className="presentation-paper relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden px-4 pb-28 pt-20 text-center text-[#2B2118]">
-      <img src={ASSET_BACKGROUNDS.vintagePaper} alt="" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-90" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(252,248,239,0.35)_0%,rgba(43,33,24,0.28)_100%)]" />
-      <div className="relative z-10 flex w-full max-w-xl flex-col items-center">
-        <p className="font-mono text-[10px] uppercase tracking-[0.32em] text-[#7D6336] sm:text-xs">Uma carta guardada para você</p>
-        <h1 className="mt-3 font-serif text-4xl font-medium leading-tight sm:text-6xl">{data.opening.headline || 'Happy New Year'}</h1>
-        <p className="mt-2 font-serif text-base italic text-[#5C4B3B] sm:text-xl">{data.opening.subtitle || `${formatDate(TIMELINE_START_DATE)} — ${formatDate(TIMELINE_END_DATE)}`}</p>
-        <div className="envelope-scene mt-10 sm:mt-14">
-          <button type="button" onClick={onOpen} disabled={open} aria-label="Abrir a carta" className="envelope-button group relative block h-[210px] w-[min(84vw,350px)] disabled:cursor-default sm:h-[250px] sm:w-[400px]">
-            <span aria-hidden="true" className={`envelope-letter vintage-grain absolute left-1/2 z-10 flex w-[88%] -translate-x-1/2 flex-col items-center border border-[#9C7A3C]/35 bg-[#F9F3E7] px-6 py-8 shadow-md ${open ? 'envelope-letter-raised' : ''}`}>
-              <span className="font-serif text-lg italic text-[#5C4B3B]">Para você,</span><span className="mt-4 h-px w-16 bg-[#9C7A3C]/40" /><span className="mt-4 font-serif text-sm italic text-[#7D6336]">2026 · 2027</span>
-            </span>
-            <span aria-hidden="true" className="absolute inset-0 rounded-[3px] border border-[#9C7A3C]/50 bg-[#E5D5BC] shadow-[0_24px_55px_-18px_rgba(43,33,24,0.5)]" />
-            <span aria-hidden="true" className="envelope-pocket absolute inset-x-0 bottom-0 z-20 h-[62%] border-t border-[#B79A70]/50 bg-[#EFE2CC]" />
-            <span aria-hidden="true" className={`envelope-flap absolute inset-x-0 top-0 z-30 h-[58%] origin-top border-b border-[#B79A70]/50 bg-[#F3E8D6] ${open ? 'envelope-flap-open' : ''}`} />
-            <span aria-hidden="true" className={`envelope-seal absolute left-1/2 top-[54%] z-40 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#6B2737] font-serif text-sm tracking-wider text-[#F6EFE2] shadow-[0_8px_18px_-4px_rgba(107,39,55,0.6),inset_0_2px_4px_rgba(255,255,255,0.22)] transition-all duration-500 group-hover:scale-105 ${open ? 'pointer-events-none scale-75 opacity-0' : ''}`}>Abrir</span>
-          </button>
-        </div>
-        <p className="mt-10 font-serif text-sm italic text-[#5C4B3B]/90">{open ? 'Abrindo a carta...' : 'Toque no selo para abrir'}</p>
-      </div>
-    </main>
+    <LoveEnvelopeScene
+      headline={data.opening.headline || 'Happy New Year'}
+      subtitle={data.opening.subtitle || `${formatDate(TIMELINE_START_DATE)} — ${formatDate(TIMELINE_END_DATE)}`}
+      open={open}
+      onOpen={onOpen}
+      onComplete={onComplete}
+    />
   );
 }
 
@@ -437,6 +444,7 @@ export function PresentationExperience({ data, mainYouTubeId, finalYouTubeId, re
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const envelopeTimerRef = useRef<number | null>(null);
+  const envelopeStartedRef = useRef(false);
   const slide = slides[Math.min(index, slides.length - 1)] ?? ENVELOPE_SLIDE;
   const isFinalChapter = slide.id === 'final-letter';
   const finalTrackId = extractYouTubeId(finalYouTubeId);
@@ -446,47 +454,72 @@ export function PresentationExperience({ data, mainYouTubeId, finalYouTubeId, re
   useEffect(() => {
     return () => {
       if (envelopeTimerRef.current !== null) window.clearTimeout(envelopeTimerRef.current);
+      envelopeStartedRef.current = false;
     };
   }, []);
   useEffect(() => {
-    setIndex((current) => Math.min(current, slides.length - 1));
-  }, [slides.length]);
+    if (envelopeTimerRef.current !== null) {
+      window.clearTimeout(envelopeTimerRef.current);
+      envelopeTimerRef.current = null;
+    }
+    envelopeStartedRef.current = false;
+    setEnvelopeOpen(false);
+    setIndex((current) => Math.max(0, Math.min(current, slides.length - 1)));
+  }, [slides]);
 
   const goTo = useCallback((nextIndex: number) => {
     if (envelopeTimerRef.current !== null) {
       window.clearTimeout(envelopeTimerRef.current);
       envelopeTimerRef.current = null;
     }
+    // Any explicit navigation cancels the opening transition. This prevents a
+    // stale timer or an opened envelope from surviving on another slide.
+    envelopeStartedRef.current = false;
+    setEnvelopeOpen(false);
     const destination = Math.max(0, Math.min(slides.length - 1, nextIndex));
     setIndex(destination);
     // Navigation must not restart music after the visitor has paused it.
     scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, [slides.length]);
 
-  const openEnvelope = useCallback(() => {
-    if (envelopeOpen) return;
-    setEnvelopeOpen(true);
-    musicRef.current?.start();
-    const destination = firstContentSlideIndex >= 0 ? firstContentSlideIndex : 0;
-    envelopeTimerRef.current = window.setTimeout(() => goTo(destination), reducedMotion ? 60 : 950);
-  }, [envelopeOpen, firstContentSlideIndex, goTo, reducedMotion]);
-
-  const goPrev = useCallback(() => {
-    if (index === 1) {
+  const completeEnvelopeOpen = useCallback(() => {
+    if (!envelopeStartedRef.current) return;
+    if (firstContentSlideIndex < 0) {
+      if (envelopeTimerRef.current !== null) {
+        window.clearTimeout(envelopeTimerRef.current);
+        envelopeTimerRef.current = null;
+      }
+      envelopeStartedRef.current = false;
       setEnvelopeOpen(false);
-      goTo(0);
       return;
     }
+    goTo(firstContentSlideIndex);
+  }, [firstContentSlideIndex, goTo]);
+
+  const openEnvelope = useCallback(() => {
+    if (index !== 0 || envelopeStartedRef.current || firstContentSlideIndex < 0) return;
+    // The ref guard closes the gap before React applies the disabled state, so
+    // rapid clicks and keyboard events cannot schedule duplicate transitions.
+    envelopeStartedRef.current = true;
+    setEnvelopeOpen(true);
+    musicRef.current?.start();
+    envelopeTimerRef.current = window.setTimeout(completeEnvelopeOpen, reducedMotion ? 0 : 1000);
+  }, [completeEnvelopeOpen, firstContentSlideIndex, index, reducedMotion]);
+
+  const goPrev = useCallback(() => {
     goTo(index - 1);
   }, [goTo, index]);
 
   const goNext = useCallback(() => {
     if (index === 0) {
-      openEnvelope();
+      // A second navigation request during the animation skips it cleanly
+      // instead of leaving the envelope in its intermediate state.
+      if (envelopeStartedRef.current) completeEnvelopeOpen();
+      else openEnvelope();
       return;
     }
     goTo(index + 1);
-  }, [goTo, index, openEnvelope]);
+  }, [completeEnvelopeOpen, goTo, index, openEnvelope]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -526,7 +559,7 @@ export function PresentationExperience({ data, mainYouTubeId, finalYouTubeId, re
 
   const renderSlide = () => {
     switch (slide.id) {
-      case 'envelope': return <EnvelopeScene data={data} open={envelopeOpen} onOpen={openEnvelope} />;
+      case 'envelope': return <EnvelopeScene data={data} open={envelopeOpen} onOpen={openEnvelope} onComplete={completeEnvelopeOpen} />;
       case 'opening-letter': return <OpeningLetterChapter data={data} />;
       case 'memories-intro': return <MemoriesCover data={data} />;
       case 'timeline': return <TimelineChapter data={data} />;
