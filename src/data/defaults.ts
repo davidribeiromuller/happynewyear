@@ -176,7 +176,7 @@ export function createDefaultGiftData(): GiftData {
         index: 0,
         label: 'Primeiro número',
         title: 'Uma promessa para 2027',
-        message: '',
+        message: 'te amar, te respeitar, te conhecer mais, te entender e muito mais',
         type: 'Promessa',
       },
       {
@@ -185,7 +185,7 @@ export function createDefaultGiftData(): GiftData {
         index: 1,
         label: 'Segundo número',
         title: 'Um desejo para nós',
-        message: '',
+        message: 'Ser seu, e nós sermos de Cristo',
         type: 'Desejo',
       },
       {
@@ -194,7 +194,7 @@ export function createDefaultGiftData(): GiftData {
         index: 2,
         label: 'Terceiro número',
         title: 'Uma experiência que queremos viver',
-        message: '',
+        message: 'Experimentar cada vez do amor que cresce todos os dias entre nós dois.',
         type: 'Experiência',
       },
       {
@@ -203,7 +203,7 @@ export function createDefaultGiftData(): GiftData {
         index: 3,
         label: 'Quarto número',
         title: 'Uma mensagem guardada para 2027',
-        message: '',
+        message: 'Rir, chorar, celebrar, enfrentar dificuldades, ficar juntos, conversar, nos entendermos, nos perfeccionar, crescer espiritualmente e pessoalmente, mas tudo juntos!!',
         type: 'Mensagem',
       },
     ],
